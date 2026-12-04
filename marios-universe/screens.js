@@ -75,8 +75,38 @@
     return `<div class="stack"><div class="row"><button class="iconbtn" data-a="tab" data-t="map">${icon('left', 18)}</button><span class="tag">${esc(s.board)}</span></div>
       <div class="panel hero deco"><div class="row"><div style="width:96px">${MU.planet3d(s, true)}</div><div class="grow"><h1>${esc(s.planet)}</h1><p class="dim">${esc(s.name)}</p></div></div>
         <div class="spacer"></div><div class="row"><span class="grow small">${ps.spec} of ${ps.specTotal} specification points</span><b class="gold">${ps.pct}%</b></div><div class="bar"><i style="width:${ps.pct}%"></i></div>
-        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade 9 — every point in the specification is on it.</p></div></div>${regions}`;
+        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade 9 — every point in the specification is on it.</p></div>${sid === 'maths' ? MU.examHall() : ''}</div>${regions}`;
   };
+
+
+  /* ---------- in-app web viewer ---------- */
+  MU.srcList = (list) => list.map((x, i) => x.embed
+    ? `<button class="panel tap srcrow" data-a="openWeb" data-u="${esc(x.url)}" data-n="${esc(x.name)}"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div>${icon('right', 18)}</button>`
+    : `<a class="panel tap srcrow" href="${esc(x.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div><span class="tag">Opens outside</span></a>`).join('');
+  MU.webScreen = () => { const W = UI.web;
+    const body = navigator.onLine ? `<div class="webwrap"><div class="webload dim small">Loading ${esc(W.name)}…</div><iframe class="webframe" src="${esc(W.url)}" title="${esc(W.name)}" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
+      : `<div class="panel center"><p>${icon('offline', 18)} You're offline. This page needs internet.</p></div>`;
+    return `<div class="webbar"><button class="iconbtn" data-a="closeWeb" aria-label="Back">${icon('left', 18)}</button><div class="grow"><b>${esc(W.name)}</b><div class="tiny dim">Inside Mario's Universe</div></div>
+      <a class="iconbtn" href="${esc(W.url)}" target="_blank" rel="noopener" aria-label="Open in browser" title="Open in browser">${icon('right', 16)}</a></div>${body}`; };
+
+  /* ---------- exam hall ---------- */
+  MU.PAPERS = [
+    { name: 'Paper 1 · Non-calculator', note: 'Every Edexcel Higher Paper 1 with mark schemes and video solutions', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-maths/edexcel-paper-1/', embed: true },
+    { name: 'Paper 2 · Calculator', note: 'Every Edexcel Higher Paper 2 with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-maths/edexcel-paper-2/', embed: true },
+    { name: 'Paper 3 · Calculator', note: 'Every Edexcel Higher Paper 3 with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-maths/edexcel-paper-3/', embed: true },
+    { name: 'Questions by topic', note: 'Real Edexcel questions sorted by topic', url: 'https://www.physicsandmathstutor.com/maths-revision/gcse-questions-edexcel/', embed: true },
+    { name: 'Corbettmaths practice papers', note: 'Exam-style papers and 5-a-day', url: 'https://corbettmaths.com/contents/', embed: true },
+    { name: 'Maths Genie', note: 'Past papers by grade with video solutions', url: 'https://www.mathsgenie.co.uk/papers.php', embed: false }
+  ];
+  MU.examHall = () => { const done = MU.doneTopicIds().length, mocks = S().mocks || [], best = mocks.reduce((b, m) => Math.max(b, Math.round(100 * m.marks / m.of)), 0);
+    return `<div class="label">Exam hall</div><div class="panel deco"><div class="row">${icon('pen', 26)}<div class="grow"><h3 style="margin:0">Mock paper</h3><p class="dim small">12 exam-style questions from every mission you've cleared, with marks. Aim for about a minute per mark.</p></div></div>
+      ${done >= 3 || S().testUnlock ? btn('mockPaper', 'Sit a mock paper', { ic: 'play' }) : `<p class="small gold">Clear ${3 - done} more mission${3 - done > 1 ? 's' : ''} to unlock.</p>`}
+      ${mocks.length ? `<p class="dim small" style="margin-top:8px">${mocks.length} sat · best ${best}% · last ${mocks[mocks.length - 1].marks}/${mocks[mocks.length - 1].of} marks</p>` : ''}</div>
+      <button class="panel tap" data-a="papers"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real Edexcel papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>`; };
+  MU.papersScreen = () => `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="maths">${icon('left', 18)}</button><span class="tag">Edexcel 1MA1 · Higher</span></div>
+    <div class="panel hero deco"><div class="fan"></div><span class="tag">Past-paper vault</span><h1 style="margin-top:8px">Real exam papers</h1><p class="dim">Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.</p></div>
+    <div class="panel small"><b>How to use them:</b> do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.</div>
+    ${MU.srcList(MU.PAPERS)}<p class="dim tiny center">Papers © Pearson Edexcel, hosted by the sites shown.</p></div>`;
 
   /* ---------- topic ---------- */
   MU.topicScreen = (tid) => {
@@ -89,7 +119,7 @@
       <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
       <div class="row">${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
       <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
-      ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites (opens in your browser, needs internet).</p>${t.sources.map(x => `<a class="panel tap" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit" href="${esc(x.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div>${icon('right', 18)}</a>`).join('')}` : ''}</div>`;
+      ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites — they open right here in the app (needs internet).</p>${MU.srcList(t.sources)}` : ''}</div>`;
   };
 
   /* ---------- quiz ---------- */
@@ -219,5 +249,5 @@
         ${btn('testUnlock', S().testUnlock ? 'Test mode on — turn off' : 'Test mode: open every mission', { cls: 'line' })}<div class="spacer"></div>
         ${btn('testCoins', 'Test: +500 credits', { cls: 'line' })}<div class="spacer"></div>${btn('replayIntro', 'Watch the intro again', { cls: 'line' })}<div class="spacer"></div>${btn('parentLock', 'Lock', { cls: 'sm line', ic: 'lock' })}`
         : `<p class="small dim">Enter the parent password.</p><div class="lockbox"><input type="password" id="ppw" autocomplete="off" placeholder="Password">${btn('parentUnlock', 'Unlock', { cls: 'sm', ic: 'unlock' })}</div>`}</div>
-      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v3 · Maths videos by Corbettmaths</p>`; };
+      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Corbettmaths and Cognito</p>`; };
 })();

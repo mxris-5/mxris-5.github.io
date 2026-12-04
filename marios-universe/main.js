@@ -13,7 +13,7 @@
     Q.results.push({ ok, q }); MU.record(q, ok); ok ? MU.SFX.right() : MU.SFX.wrong(); MU.save(); render();
     if (!ok) { const el = document.querySelector('.qtext'); if (el) el.classList.add('shake'); } };
   const finishQuiz = () => { const Q = UI.quiz, xp = Q.results.length * 2 + Q.score * 5; MU.addXP(xp, Q.sid || 'maths'); MU.save();
-    const cb = Q.onDone; UI.quiz = null; cb && cb(Q.score, Q.results.length, xp); };
+    const cb = Q.onDone; UI.quiz = null; cb && cb(Q.score, Q.results.length, xp, Q.results); };
   const summary = (o) => { UI.view = 'summary'; UI.summary = o; render(); window.scrollTo(0, 0); if (o.big) { MU.celebrate(); MU.SFX.win(); } else MU.SFX.coin(); };
 
   /* ---------- daily briefing ---------- */
@@ -117,17 +117,19 @@
     if (!silent) { MU.toast(sc > best ? `New record: ${sc}` : `Score ${sc} · record ${Math.max(best, sc)}`); if (UI.brk) { UI.brk.mode = null; render(); } } };
 
   /* ---------- render ---------- */
-  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro'];
+  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web'];
   const render = MU.render = () => {
     const v = UI.view; let html;
     if (v === 'quiz') html = MU.quizScreen(); else if (v === 'summary') html = MU.summaryScreen(); else if (v === 'video') html = MU.videoScreen();
     else if (v === 'cards') html = MU.cardsScreen(); else if (v === 'flash') html = MU.flashScreen(); else if (v === 'speed') html = MU.speedScreen();
     else if (v === 'break') html = MU.breakScreen(); else if (v === 'world') html = MU.worldScreen(UI.world); else if (v === 'topic') html = MU.topicScreen(UI.topic);
     else if (v === 'bossIntro') html = MU.bossIntroScreen(UI.region);
+    else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
     else html = ({ map: MU.mapScreen, review: MU.reviewScreen, locker: MU.lockerScreen, season: MU.seasonScreen, more: MU.moreScreen }[UI.tab] || MU.homeScreen)();
     const focus = FOCUS.includes(v);
     $app.className = focus ? 'focus' : '';
-    $app.innerHTML = MU.topbar() + html + (focus ? '' : MU.nav());
+    $app.innerHTML = (v === 'web' ? '' : MU.topbar()) + html + (focus ? '' : MU.nav());
+    if (v === 'web') { const f = $app.querySelector('.webframe'); if (f) f.addEventListener('load', () => { const l = $app.querySelector('.webload'); if (l) l.remove(); }); }
     if (window.MU_FX) window.MU_FX.setBackground(!focus || v === 'summary' || v === 'bossIntro');
     if (S().timer) tick();
     if (UI.tab === 'season' && !v) { const el = document.getElementById('tnow'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
@@ -158,6 +160,18 @@
     startDaily, startReview,
     recap: (d) => startQuiz({ title: 'Recap', sid: MU.findTopic(d.id).sid, qs: MU.buildSet([d.id], 5, [1, 2, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'review', kicker: 'Recap complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }),
     practice: (d) => startQuiz({ title: 'Practice', sid: MU.findTopic(d.id).sid, showMarks: true, qs: MU.buildLadder(d.id, [1, 2, 2, 3, 3, 3, 3, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'pen', kicker: 'Practice complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'practice', nextData: `data-id="${d.id}"`, nextLabel: 'More questions', alt: ['topic', 'Back to topic', `data-id="${d.id}"`] }); } }),
+    openWeb: (d) => { UI.webBack = { view: UI.view, tab: UI.tab }; UI.web = { url: d.u, name: d.n }; setView('web'); },
+    closeWeb: () => { const b = UI.webBack || {}; UI.web = null; UI.tab = b.tab || UI.tab; setView(b.view || null); },
+    papers: () => setView('papers'),
+    mockPaper: () => { let pool = MU.doneTopicIds(); if (pool.length < 3) pool = MU.allTopics().filter(x => !x.t.soon).map(x => x.t.id).slice(0, 12);
+      const qs = MU.buildSet(pool, 12, [2, 3]); if (!qs.length) return MU.toast('Nothing to test yet');
+      startQuiz({ title: 'Mock paper', sid: 'maths', showMarks: true, qs, onDone: (score, n, xp, res) => {
+        const of = res.reduce((a, r) => a + (r.q.marks || 1), 0), got = res.reduce((a, r) => a + (r.ok ? (r.q.marks || 1) : 0), 0), pct = of ? Math.round(100 * got / of) : 0;
+        const s = S(); s.mocks = (s.mocks || []).concat([{ d: MU.today(), marks: got, of }]).slice(-30); const coins = 10 + got * 2; MU.addCoins(coins); MU.save();
+        const miss = Array.from(new Set(res.filter(r => !r.ok).map(r => r.q.tid).filter(Boolean))).map(id => { const f = MU.findTopic(id); return f ? f.t.title : null; }).filter(Boolean).slice(0, 4);
+        summary({ ic: 'pen', kicker: 'Mock paper', title: `${got} / ${of} marks`, sub: `${pct}% · ${score} of ${n} questions fully right.`, big: pct >= 70,
+          stats: [[`${pct}%`, 'Score'], [`+${coins}`, 'Credits'], [`+${xp}`, 'XP']], note: miss.length ? `<b class="gold">Revisit:</b> ${miss.map(MU.esc).join(' · ')}` : 'Full marks on every topic tested.',
+          next: 'world', nextData: 'data-s="maths"', nextLabel: 'Back to Numeria', alt: ['mockPaper', 'Sit another'] }); } }); },
     startMission: (d) => startMission(d.id), missionNext,
     vid: (d) => { UI.vidIdx = +d.k; render(); },
     quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
