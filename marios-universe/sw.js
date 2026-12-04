@@ -1,6 +1,6 @@
 /* Mario's Universe offline support: saves the app on the device so it works with no internet. */
-const VERSION = 'mu-v1';
-const FILES = ['./', 'index.html', 'style.css', 'app.js', 'content/maths.js', 'manifest.webmanifest',
+const VERSION = 'mu-v2';
+const FILES = ['./', 'index.html', 'style.css', 'app.js', 'fx.js', 'content/maths.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));

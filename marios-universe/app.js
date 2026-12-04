@@ -28,6 +28,15 @@
     { id: 'rs', name: 'Religious Studies', planet: 'Sanctum', board: 'Edexcel', c1: '#fde68a', c2: '#d97706' },
     { id: 'french', name: 'French', planet: 'Lumière', board: 'AQA · Foundation', c1: '#60a5fa', c2: '#ef4444' }
   ];
+  const PREVIEW = {
+    science: ['Cells & control', 'Genetics', 'Health & disease', 'Ecosystems', 'Atomic structure', 'Bonding', 'Rates of reaction', 'Fuels & Earth', 'Forces & motion', 'Energy', 'Waves & EM spectrum', 'Electricity', 'Magnetism', 'Radioactivity', 'Required practicals (6-markers)', 'Equations to learn'],
+    englang: ['Paper 1: Q1–Q5 game plans', 'Paper 2: Q1–Q5 game plans', 'Creative writing', 'Persuasive writing', 'Language techniques', 'Spelling & punctuation power-ups'],
+    englit: ['Shakespeare play', '19th-century novel', 'Modern text', 'Poetry anthology', 'Unseen poetry', 'Quote vault', 'Themes & characters'],
+    cs: ['Systems architecture', 'Memory & storage', 'Binary & hex', 'Networks', 'Cyber security', 'Systems software', 'Ethics & law', 'Algorithms', 'Python programming', 'Logic gates', 'Trace tables'],
+    history: ['Medicine in Britain 1250–present', 'WW1: the Western Front', 'Henry VIII & his ministers', 'The Cold War 1941–91', 'Weimar & Nazi Germany', 'Dates & timelines', 'Answer templates'],
+    rs: ['Christianity: beliefs', 'Christianity: practices', 'Sources of wisdom', 'Forms of expression', 'Islam: beliefs', 'Islam: practices', "St Mark's Gospel", 'Key quotes'],
+    french: ['Vocab packs by theme', 'Tenses made simple', 'Listening practice', 'Reading practice', 'Speaking prep', 'Writing frames']
+  };
   const subj = (id) => SUBJECTS.find(s => s.id === id);
   const world = (id) => CONTENT[id];
 
@@ -173,7 +182,7 @@
   /* ================= progress helpers ================= */
   const topicDone = (tid) => !!(S.missions[tid] && S.missions[tid].done);
   const regionTopics = (sid, rid) => world(sid).regions.find(r => r.id === rid).topics;
-  const unlocked = (sid, rid, idx) => idx === 0 || topicDone(regionTopics(sid, rid)[idx - 1].id);
+  const unlocked = (sid, rid, idx) => S.testUnlock || idx === 0 || topicDone(regionTopics(sid, rid)[idx - 1].id);
   const nextMission = (sid = 'maths') => {
     const w = world(sid); if (!w) return null;
     for (const r of w.regions) { if (!r.built) continue;
@@ -230,6 +239,10 @@
   const offlineNote = () => navigator.onLine ? '' : `<div class="offline">📴 Offline — everything works except videos</div>`;
 
   /* ================= screens ================= */
+  const planet3d = (s, ring) => `<div class="planet3d" style="--c1:${s.c1};--c2:${s.c2};--glow:${s.c1}88;--glow2:${s.c1}33"><div class="ball"></div>${ring ? '<div class="ring"></div>' : ''}</div>`;
+  const worldsGrid = () => `<div class="worlds">${SUBJECTS.map((s, i) => { const built = !!world(s.id); const ps = built ? pathStats(s.id) : null;
+      return `<button class="world ${built ? 'open' : 'locked'}" data-a="${built ? 'world' : 'soonPlanet'}" data-s="${s.id}">${planet3d(s, i % 3 === 0)}
+        <div class="nm">${esc(s.planet)}</div><div class="sj">${esc(s.name)}</div><span class="st">${built ? `Ready · ${ps.pct}%` : 'Coming soon'}</span></button>`; }).join('')}</div>`;
   const homeScreen = () => {
     const dailyDone = S.daily === today();
     const nm = nextMission();
@@ -251,7 +264,10 @@
       : lastDone ? `<button class="card" style="text-align:left;width:100%" data-a="speed" data-id="${lastDone}"><span class="tag" style="background:#7c3aed">Speed round</span><h3 style="margin-top:8px">⚡ Beat your ghost</h3><p class="dim small">60 seconds on ${esc(findTopic(lastDone).t.title)}. Best: ${S.ghosts[lastDone] || 0}</p></button>`
       : `<button class="card" style="text-align:left;width:100%" data-a="tab" data-t="locker"><span class="tag" style="background:#7c3aed">Locker</span><h3 style="margin-top:8px">🧑‍🚀 Style your character</h3><p class="dim small">Spend coins on suits, hats and auras.</p></button>`;
     return `${offlineNote()}<div class="stack">
+      <div class="hubhead"><div class="kicker">${new Date().getHours() < 12 ? 'Good morning' : new Date().getHours() < 18 ? 'Good afternoon' : 'Good evening'}</div><h1 class="brand"><span>${esc(S.name.toUpperCase())}'S</span><span>UNIVERSE</span></h1></div>
       ${daily}
+      <h3 style="margin-top:20px">Choose your world</h3>
+      ${worldsGrid()}
       <h3 style="margin-top:20px">Pick your mission</h3>
       ${choiceA}${choiceB}
       <div class="card"><div class="row"><div class="grow"><h3>Season 1 · Tier ${tier}</h3><p class="dim small">Ends at your exams. ${XP_PER_TIER - inTier} XP to the next tier.</p></div><button class="btn sm ghost" data-a="tab" data-t="season">View</button></div>
@@ -263,10 +279,7 @@
   };
 
   const mapScreen = () => `<div class="stack"><h1>Your Universe</h1><p class="dim">One planet per subject. Tap a planet to land.</p>
-    <div class="planets">${SUBJECTS.map(s => { const built = !!world(s.id);
-      return `<button class="planet ${built ? '' : 'locked'}" data-a="${built ? 'world' : 'soonPlanet'}" data-s="${s.id}" style="--glow:${s.c1}">
-        ${built ? '' : '<span class="lk">🔒</span>'}<div class="orb" style="background:radial-gradient(circle at 30% 30%, ${s.c1}, ${s.c2})"></div>
-        <div style="font-weight:900">${esc(s.planet)}</div><div class="small">${esc(s.name)}</div><div class="small dim">${esc(s.board)}</div></button>`; }).join('')}</div></div>`;
+    ${worldsGrid()}</div>`;
 
   const worldScreen = (sid) => {
     const s = subj(sid), w = world(sid); const ps = pathStats(sid);
@@ -276,7 +289,7 @@
       const nodes = r.topics.map((t, i) => { const done = topicDone(t.id), open = unlocked(sid, r.id, i); const isNext = open && !done;
         return `<button class="node ${done ? 'done' : isNext ? 'next' : open ? '' : 'locked'}" data-a="${open ? 'topic' : 'lockedTopic'}" data-id="${t.id}" style="width:100%">
           <div class="dot">${open ? t.icon : '🔒'}</div><div><div style="font-weight:900">${esc(t.title)}</div><div class="small dim">Grade ${t.grade}${done ? ' · ✅ Cleared' : ''}</div></div></button>`; }).join('');
-      const allDone = r.topics.every(t => topicDone(t.id)); const beat = S.bosses[r.id];
+      const allDone = S.testUnlock || r.topics.every(t => topicDone(t.id)); const beat = S.bosses[r.id];
       const boss = `<button class="node boss ${beat ? 'done' : allDone ? 'next' : 'locked'}" data-a="${allDone ? 'bossIntro' : 'lockedBoss'}" data-r="${r.id}" style="width:100%">
         <div class="dot">${allDone ? '👾' : '🔒'}</div><div><div style="font-weight:900">Region Boss</div><div class="small dim">${beat ? '✅ Defeated' : 'Clear every topic to unlock'}</div></div></button>`;
       return `<div class="region"><h2>${r.icon} Region ${ri_ + 1}: ${esc(r.name)}</h2><p class="dim small">Grades ${r.grades}</p><div class="path">${nodes}${boss}</div></div>`;
@@ -566,7 +579,13 @@
         <button class="btn ghost" data-a="exportCode">Copy my progress code</button><div class="spacer"></div>
         <textarea id="imp" rows="3" placeholder="Paste a progress code here"></textarea><div class="spacer"></div><button class="btn ghost" data-a="importCode">Load progress code</button></div>
       <div class="card"><h3>Coming to your universe</h3><p class="small dim">Combined Science, English Language, English Literature, Computer Science, History, RS and French planets are being built.</p></div>
-      <button class="btn ghost sm" data-a="resetAsk">Reset everything</button>
+      <div class="card"><h3>🔒 Parent controls</h3>${UI.parent ? `<p class="small dim">Unlocked. These are only for you.</p>
+        <button class="btn danger" data-a="resetAsk">Reset everything to the start</button><div class="spacer"></div>
+        <button class="btn ghost" data-a="testUnlock">${S.testUnlock ? '✓ Test mode on — turn off' : 'Test mode: unlock every mission'}</button><div class="spacer"></div>
+        <button class="btn ghost" data-a="testCoins">Test: +500 coins</button><div class="spacer"></div>
+        <button class="btn ghost" data-a="replayIntro">Watch the intro again</button><div class="spacer"></div>
+        <button class="btn ghost sm" data-a="parentLock">Lock</button>` : `<p class="small dim">Enter the parent password.</p>
+        <div class="lockbox"><input type="password" id="ppw" autocomplete="off" placeholder="Password"><button class="btn sm" data-a="parentUnlock">Unlock</button></div>`}</div>
       <p class="dim small center">Mario's Universe · v1 · Videos by Corbettmaths on YouTube</p></div>`;
   };
 
@@ -592,6 +611,7 @@
     else if (UI.tab === 'more') html = moreScreen();
     else html = homeScreen();
     $app.className = focus ? 'focus' : '';
+    if (window.MU_FX) window.MU_FX.setBackground(!focus || v === 'summary');
     $app.innerHTML = topbar() + html + (focus ? '' : nav());
     if (S.timer) tick();
     if (UI.tab === 'season' && !v) { const el = document.getElementById('tnow'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
@@ -600,10 +620,19 @@
 
   /* ================= actions ================= */
   let resetArmed = false;
+  // Parent password is checked against a SHA-256 fingerprint, so the password itself isn't stored in the app.
+  const PARENT_HASH = '287939acd584f44a4a6aec3ea38dd2deb5b1afa83af803f379843dc0a0dfc7ad';
+  const sha256 = async (t) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); };
   const A = {
     tab: (d) => go(d.t), home: () => go('home'),
     world: (d) => { UI.view = 'world'; UI.world = d.s || 'maths'; window.scrollTo(0, 0); render(); },
-    soonPlanet: (d) => toast(`🔒 ${subj(d.s).planet} (${subj(d.s).name}) is landing soon`),
+    soonPlanet: (d) => { const s = subj(d.s); const m = document.createElement('div'); m.className = 'modal'; m.dataset.a = 'closeModal';
+      m.innerHTML = `<div class="sheet" data-a="noop"><div class="row"><div style="width:86px">${planet3d(s, true)}</div><div class="grow"><span class="tag">${esc(s.board)}</span><h2 style="margin-top:6px">${esc(s.planet)}</h2><p class="dim">${esc(s.name)}</p></div></div>
+        <p style="margin-top:14px"><b>🛠️ This world is being built.</b> Here's what will be on it:</p><div class="soonlist">${(PREVIEW[s.id] || []).map(x => `<span>${esc(x)}</span>`).join('')}</div>
+        <div class="spacer"></div><button class="btn ghost" data-a="closeModal">Got it</button></div>`;
+      document.body.appendChild(m); },
+    closeModal: () => { document.querySelectorAll('.modal').forEach(m => m.remove()); },
+    noop: () => { },
     topic: (d) => { UI.view = 'topic'; UI.topic = d.id; window.scrollTo(0, 0); render(); },
     lockedTopic: () => toast('🔒 Clear the mission before this one first'),
     lockedBoss: () => toast('🔒 Clear every topic in this region to face the boss'),
@@ -679,8 +708,14 @@
     importCode: () => { const raw = (document.getElementById('imp').value || '').trim(); if (!raw) return toast('Paste a code first');
       try { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (!o || o.v !== 1) throw 0; S = Object.assign(fresh(), o); save(); toast('✅ Progress loaded'); go('home'); }
       catch (e) { toast('That code didn\'t work — copy it again'); } },
-    resetAsk: () => { if (!resetArmed) { resetArmed = true; toast('Tap "Reset everything" again to confirm'); setTimeout(() => resetArmed = false, 4000); return; }
-      S = fresh(); save(); resetArmed = false; toast('Reset done'); go('home'); }
+    resetAsk: () => { if (!UI.parent) return; if (!resetArmed) { resetArmed = true; toast('Tap reset again to confirm. This wipes all progress.'); setTimeout(() => resetArmed = false, 4000); return; }
+      S = fresh(); save(); resetArmed = false; UI.parent = false; toast('Reset done — back to the start'); boot(); },
+    parentUnlock: async () => { const v = (document.getElementById('ppw').value || '');
+      if (await sha256(v) === PARENT_HASH) { UI.parent = true; toast('🔓 Parent controls unlocked'); render(); } else { toast('Wrong password'); SFX.wrong(); } },
+    parentLock: () => { UI.parent = false; render(); },
+    testUnlock: () => { if (!UI.parent) return; S.testUnlock = !S.testUnlock; save(); toast(S.testUnlock ? 'Test mode on: every mission is open' : 'Test mode off'); render(); },
+    testCoins: () => { if (!UI.parent) return; S.coins += 500; save(); toast('+500 coins'); render(); },
+    replayIntro: () => { window.MU_FX && window.MU_FX.playIntro({ name: S.name, returning: true, sub: 'Your GCSE adventure', onDone: () => { } }); }
   };
 
   document.addEventListener('click', (e) => {
@@ -707,11 +742,18 @@
   if (S.timer && S.timer.end < Date.now()) S.timer = null;
   if (S.timer) tickHandle = setInterval(tick, 1000);
   // Opens straight into the daily drop if it hasn't been done today
+  const boot = () => { UI.view = null; UI.tab = 'home';
   if (!doneTopicIds().length) { UI.view = 'summary'; UI.summary = { emoji: '🚀', title: `Welcome to your universe, ${S.name}`, sub: 'Your first mission starts from the very basics. About 30 minutes, in small steps.',
     stats: [[`🪙 ${S.coins}`, 'coins'], ['T0', 'season tier'], ['8', 'planets']], next: 'startMission', nextData: 'data-id="pv"', nextLabel: '▶ Start mission 1: Place Value', alt: ['home', 'Look around first'] }; }
   else if (S.daily !== today()) { UI.view = 'summary'; UI.summary = { emoji: '🌌', title: `Welcome back, ${S.name}`, sub: S.streak ? `🔥 ${S.streak}-day streak. Keep it alive.` : 'Your daily drop is ready.',
     stats: [[`🪙 ${S.coins}`, 'coins'], [`🔥 ${S.streak}`, 'streak'], [`T${tierOf(S.xp)}`, 'season tier']], next: 'startDaily', nextLabel: '▶ Start daily drop (5 min)', alt: ['home', 'Later'] }; }
-  render();
+  render(); };
+  const returning = S.stats.answered > 0;
+  if (window.MU_FX && !sessionStorage.getItem('mu-intro')) {
+    try { sessionStorage.setItem('mu-intro', '1'); } catch (e) { }
+    $app.innerHTML = '';
+    window.MU_FX.playIntro({ name: S.name, returning, sub: returning ? (S.streak ? `🔥 ${S.streak}-day streak` : 'Ready when you are') : 'Your GCSE adventure starts here', onDone: boot });
+  } else boot();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
     navigator.serviceWorker.register('sw.js').then(reg => {
