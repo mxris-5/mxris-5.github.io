@@ -1,9 +1,9 @@
 /* Mario's Universe offline support: saves the app on the device so it works with no internet. */
-const VERSION = 'mu-v6';
+const VERSION = 'mu-v7';
 const FILES = ['./', 'index.html', 'style.css', 'fx.js', 'content/maths.js', 'content/maths_r2.js', 'content/maths_r3.js', 'content/qlib.js', 'content/maths_r4.js', 'content/maths_r5.js', 'content/maths_r6.js', 'content/maths_r7.js', 'content/maths_r8.js', 'content/maths_r8b.js', 'core.js', 'art.js', 'screens.js', 'main.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
-  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 self.addEventListener('activate', (e) => {
   e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
