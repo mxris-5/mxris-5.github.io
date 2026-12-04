@@ -88,7 +88,8 @@
       <p class="dim small center">Warm-up · Video · Check · Key cards · Flashcards · Exam questions</p>
       <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
       <div class="row">${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
-      <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p></div>`;
+      <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
+      ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites (opens in your browser, needs internet).</p>${t.sources.map(x => `<a class="panel tap" style="display:flex;align-items:center;gap:12px;text-decoration:none;color:inherit" href="${esc(x.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div>${icon('right', 18)}</a>`).join('')}` : ''}</div>`;
   };
 
   /* ---------- quiz ---------- */
@@ -126,10 +127,11 @@
       ${o.alt ? btn(o.alt[0], o.alt[1], { cls: 'line', data: o.alt[2] || '' }) : ''}</div>`; };
 
   /* ---------- video / cards / flash ---------- */
-  MU.videoScreen = () => { const M = UI.mission, t = MU.findTopic(M.tid).t, v = t.video;
-    const player = navigator.onLine ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p class="dim small">Video: ${esc(v.by)}</p>`
+  MU.videoScreen = () => { const M = UI.mission, t = MU.findTopic(M.tid).t, vids = t.videos && t.videos.length ? t.videos : [t.video], k = Math.min(UI.vidIdx || 0, vids.length - 1), v = vids[k];
+    const player = navigator.onLine ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p class="dim small">Video: ${esc(v.by)} on YouTube</p>`
       : `<div class="panel center"><p>${icon('offline', 18)} Offline — the video step is skipped.</p></div>`;
-    return `<div class="stack">${MU.missionBar()}<span class="tag">${esc(t.title)} · Video</span><h2>${esc(v.title)}</h2>${M.warm === 3 ? '<p class="dim small">Full marks on the warm-up — skipping is fine.</p>' : ''}${player}
+    const list = vids.length > 1 ? `<div class="tabs">${vids.map((x, i) => `<button class="${i === k ? 'on' : ''}" data-a="vid" data-k="${i}">${i + 1}. ${esc(x.title)}</button>`).join('')}</div>` : '';
+    return `<div class="stack">${MU.missionBar()}<span class="tag">${esc(t.title)} · Video ${vids.length > 1 ? `${k + 1} of ${vids.length}` : ''}</span><h2>${esc(v.title)}</h2>${M.warm === 3 ? '<p class="dim small">Full marks on the warm-up — skipping is fine.</p>' : ''}${list}${player}
       ${btn('missionNext', 'Watched — continue', { ic: 'right' })}${btn('missionNext', 'Skip', { cls: 'line' })}</div>`; };
   MU.cardsScreen = () => { const C = UI.cards, t = MU.findTopic(C.tid).t, c = t.cards[C.i], last = C.i === t.cards.length - 1;
     return `<div class="stack">${C.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('left', 18)}</button></div>`}

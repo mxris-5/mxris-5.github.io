@@ -43,7 +43,7 @@
     if (step === 'warm') startQuiz({ title, mission: true, sid: ft.sid, note: 'No pressure — this just shows what you already know.', qs: MU.buildSet([t.id], 3, [1]), onDone: (s) => { M.warm = s; missionNext(); } });
     else if (step === 'check') startQuiz({ title, mission: true, sid: ft.sid, swappable: true, qs: MU.buildSet([t.id], 3, [1, 2]), onDone: () => missionNext() });
     else if (step === 'exam') startQuiz({ title, mission: true, sid: ft.sid, showMarks: true, qs: MU.buildLadder(t.id, [1, 2, 2, 3, 3, 3]), onDone: (s, n) => { M.exam = s; M.examOf = n; missionNext(); } });
-    else if (step === 'video') { UI.view = 'video'; render(); }
+    else if (step === 'video') { const vids = (t.videos && t.videos.length) ? t.videos : (t.video ? [t.video] : []); if (!vids.length) return missionNext(); UI.vidIdx = 0; UI.view = 'video'; render(); }
     else if (step === 'cards') { UI.cards = { tid: t.id, i: 0, mission: true }; UI.view = 'cards'; render(); }
     else if (step === 'flash') startFlash(t.id, true);
     window.scrollTo(0, 0); };
@@ -152,6 +152,7 @@
     recap: (d) => startQuiz({ title: 'Recap', sid: MU.findTopic(d.id).sid, qs: MU.buildSet([d.id], 5, [1, 2, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'review', kicker: 'Recap complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }),
     practice: (d) => startQuiz({ title: 'Practice', sid: MU.findTopic(d.id).sid, showMarks: true, qs: MU.buildLadder(d.id, [1, 2, 2, 3, 3, 3, 3, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'pen', kicker: 'Practice complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'practice', nextData: `data-id="${d.id}"`, nextLabel: 'More questions', alt: ['topic', 'Back to topic', `data-id="${d.id}"`] }); } }),
     startMission: (d) => startMission(d.id), missionNext,
+    vid: (d) => { UI.vidIdx = +d.k; render(); },
     quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
     quitSpeed: () => { stopSpeed(); setView('topic'); },
     pick: (d) => { const Q = UI.quiz; if (Q.revealed) return; const q = Q.qs[Q.i]; Q.picked = q.options[+d.k]; reveal(Q.picked === q.answer); },
