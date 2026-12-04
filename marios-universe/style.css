@@ -375,3 +375,14 @@ h3 { font-family: var(--display); font-size: 11px; font-weight: 600; letter-spac
 .webframe { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; background: #fff; }
 .webload { position: absolute; top: 40%; left: 0; right: 0; text-align: center; color: #555; }
 .panel.srcrow, button.panel.srcrow, a.panel.srcrow { display: flex; flex-direction: row; align-items: center; }
+/* v6: caret, pad feel */
+button, [data-a] { touch-action: manipulation; }
+.ansbox { cursor: text; }
+.ansbox .ch { padding: 0 1px; }
+.ansbox .caret { display: inline-block; width: 2px; height: 1.05em; background: var(--gold); margin: 0 1px; vertical-align: -0.12em; animation: blink 1s steps(1) infinite; }
+.ansbox .ph + .caret, .ansbox .caret + .ph { margin-left: 6px; }
+@keyframes blink { 50% { opacity: 0; } }
+.pad button.hit { background: rgba(207,174,106,.28); transform: scale(.97); }
+.learn p { margin: 0 0 12px; line-height: 1.6; font-size: 16.5px; } .learn p:last-child { margin-bottom: 0; }
+.learn.ex .exq { margin-top: 10px; font-family: var(--serif); font-size: 19px; }
+.learn.ex ol { margin: 6px 0 10px; padding-left: 22px; line-height: 1.6; } .learn.ex li { margin-bottom: 4px; }

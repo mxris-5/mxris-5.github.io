@@ -201,6 +201,7 @@
       if (r.topics.every(t => !t.soon) && !MU.S.bosses[r.id]) return { sid, rid: r.id, boss: true, r }; }
     return null;
   };
+  MU.learnFor = (tid) => (window.MU_LEARN || {})[tid] || null;
   MU.doneTopicIds = () => MU.allTopics().filter(x => MU.topicDone(x.t.id)).map(x => x.t.id);
   // Progress is measured against the exam board specification, not just missions
   MU.pathStats = (sid) => {

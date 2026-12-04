@@ -37,15 +37,17 @@
 
   /* ---------- missions ---------- */
   // Flow: warm-up → (video → quiz on that video) for every video → key cards → flashcards → exam questions
-  const STEP = { warm: 'Warm-up', video: 'Video', vq: 'Video quiz', cards: 'Key cards', flash: 'Flashcards', exam: 'Exam questions' };
+  const STEP = { learn: 'Learn', warm: 'Warm-up', video: 'Video', vq: 'Video quiz', cards: 'Key cards', flash: 'Flashcards', exam: 'Exam questions' };
   const topicVideos = (t) => (t.videos && t.videos.length) ? t.videos : (t.video ? [t.video] : []);
   MU.STEPS = ['warm', 'cards', 'flash', 'exam'];
   const startMission = (tid) => { const t = MU.findTopic(tid).t, vids = topicVideos(t), steps = ['warm'];
+    if (MU.learnFor(tid)) steps.push('learn');
     vids.forEach((v, i) => steps.push('video:' + i, 'vq:' + i)); if (!vids.length) steps.push('vq:-1'); steps.push('cards', 'flash', 'exam');
     UI.mission = { tid, step: 0, steps, warm: 0, exam: 0, examOf: 0 }; MU.STEPS = steps; runStep(); };
   const runStep = () => { const M = UI.mission, ft = MU.findTopic(M.tid), t = ft.t, [step, arg] = M.steps[M.step].split(':'), vids = topicVideos(t);
     const title = `${t.title} · ${STEP[step]}`;
     if (step === 'warm') startQuiz({ title, mission: true, sid: ft.sid, note: 'No pressure — this just shows what you already know.', qs: MU.buildSet([t.id], 3, [1]), onDone: (s) => { M.warm = s; missionNext(); } });
+    else if (step === 'learn') { UI.learn = { tid: t.id, mission: true }; UI.view = 'learn'; render(); }
     else if (step === 'video') { UI.vidIdx = +arg; UI.view = 'video'; render(); }
     else if (step === 'vq') { const v = vids[+arg], ids = v && v.gens ? v.gens : null, n = vids.length > 3 ? 2 : 3;
       const qs = ids ? MU.buildSetFrom(t.id, ids, n) : MU.buildSet([t.id], n, [1, 2]);
@@ -72,7 +74,7 @@
   const startSpeed = (tid, mission) => { UI.speed = { tid, end: Date.now() + 60000, score: 0, q: MU.buildSet([tid], 1, [1, 2])[0], input: '', mission }; UI.view = 'speed'; render(); restartTick(250); };
   const speedAnswer = (ok) => { const P = UI.speed; MU.record(P.q, ok);
     if (ok) { P.score++; MU.SFX.right(); P.flash = 'pop'; } else { MU.SFX.wrong(); P.flash = 'shake'; MU.toast(`Answer: ${P.q.type === 'num' ? MU.showNum(P.q.answer) : P.q.answer}`); }
-    P.q = MU.buildSet([P.tid], 1, [1, 2])[0]; P.input = ''; render(); };
+    P.q = MU.buildSet([P.tid], 1, [1, 2])[0]; P.input = ''; P.caret = null; render(); };
   const stopSpeed = () => { UI.speed = null; restartTick(); };
   const speedEnd = () => { const P = UI.speed; stopSpeed(); const ghost = S().ghosts[P.tid] || 0, beat = P.score > ghost; if (beat) S().ghosts[P.tid] = P.score;
     const coins = P.score * 2 + (beat ? 20 : 0), xp = P.score * 4 + 10; MU.addCoins(coins); MU.addXP(xp, MU.findTopic(P.tid).sid); MU.save();
@@ -117,14 +119,14 @@
     if (!silent) { MU.toast(sc > best ? `New record: ${sc}` : `Score ${sc} · record ${Math.max(best, sc)}`); if (UI.brk) { UI.brk.mode = null; render(); } } };
 
   /* ---------- render ---------- */
-  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web'];
+  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web', 'learn'];
   const render = MU.render = () => {
     const v = UI.view; let html;
     if (v === 'quiz') html = MU.quizScreen(); else if (v === 'summary') html = MU.summaryScreen(); else if (v === 'video') html = MU.videoScreen();
     else if (v === 'cards') html = MU.cardsScreen(); else if (v === 'flash') html = MU.flashScreen(); else if (v === 'speed') html = MU.speedScreen();
     else if (v === 'break') html = MU.breakScreen(); else if (v === 'world') html = MU.worldScreen(UI.world); else if (v === 'topic') html = MU.topicScreen(UI.topic);
     else if (v === 'bossIntro') html = MU.bossIntroScreen(UI.region);
-    else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
+    else if (v === 'learn') html = MU.learnScreen(); else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
     else html = ({ map: MU.mapScreen, review: MU.reviewScreen, locker: MU.lockerScreen, season: MU.seasonScreen, more: MU.moreScreen }[UI.tab] || MU.homeScreen)();
     const focus = FOCUS.includes(v);
     $app.className = focus ? 'focus' : '';
@@ -141,9 +143,26 @@
   const PARENT_HASH = '287939acd584f44a4a6aec3ea38dd2deb5b1afa83af803f379843dc0a0dfc7ad';
   const sha256 = async (t) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); };
   let resetArmed = false;
-  const typeKey = (obj, k, boxSel) => { if (k === 'del') obj.input = obj.input.slice(0, -1); else if (k === '-') obj.input = obj.input.startsWith('−') ? obj.input.slice(1) : '−' + obj.input;
-    else if (k === '.') { if (!obj.input.includes('.')) obj.input += (obj.input === '' || obj.input === '−') ? '0.' : '.'; } else if (obj.input.replace(/[−.]/g, '').length < 10) obj.input += k;
-    const box = document.querySelector(boxSel); if (box) box.innerHTML = obj.input ? MU.esc(obj.input) : '<span class="ph">Enter answer</span>'; MU.SFX.tap(); };
+  const typeKey = (obj, k) => { let s = obj.input || '', c = obj.caret == null ? s.length : Math.min(obj.caret, s.length);
+    if (k === 'del') { if (c > 0) { s = s.slice(0, c - 1) + s.slice(c); c--; } }
+    else if (k === '-') { if (s.startsWith('−')) { s = s.slice(1); c = Math.max(0, c - 1); } else { s = '−' + s; c++; } }
+    else if (k === '.') { if (!s.includes('.')) { const before = s.slice(0, c); const ins = (before === '' || before === '−') ? '0.' : '.'; s = before + ins + s.slice(c); c += ins.length; } }
+    else if (k === 'left') c = Math.max(0, c - 1);
+    else if (k === 'right') c = Math.min(s.length, c + 1);
+    else if (s.replace(/[−.]/g, '').length < 10) { if (c === 0 && s.startsWith('−')) c = 1; s = s.slice(0, c) + k + s.slice(c); c++; }
+    obj.input = s; obj.caret = c;
+    const box = document.getElementById('ansbox'); if (box) box.innerHTML = MU.ansInner(obj, true); if (k !== 'left' && k !== 'right') MU.SFX.tap(); };
+  const activeEntry = () => (UI.view === 'quiz' && UI.quiz && !UI.quiz.revealed) ? UI.quiz : (UI.view === 'speed' && UI.speed) ? UI.speed : null;
+  // Number pad: act on finger-down (no tap delay), and ignore the click that follows.
+  let padDown = 0;
+  document.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest('#ansbox'); const o = activeEntry();
+    if (box && o) { const ch = e.target.closest('.ch'); let c = (o.input || '').length;
+      if (ch) { const r = ch.getBoundingClientRect(); c = +ch.dataset.i + (e.clientX > r.left + r.width / 2 ? 1 : 0); }
+      o.caret = c; box.innerHTML = MU.ansInner(o, true); return; }
+    const el = e.target.closest('.pad [data-a]'); if (!el || el.classList.contains('go')) return;
+    const fn = A[el.dataset.a]; if (!fn) return; e.preventDefault(); padDown = Date.now(); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 120); fn(el.dataset, el);
+  });
   const A = MU.A = {
     tab: (d) => go(d.t), home: () => go('home'), noop: () => { },
     world: (d) => setView('world', { world: d.s || 'maths' }),
@@ -163,6 +182,9 @@
     openWeb: (d) => { UI.webBack = { view: UI.view, tab: UI.tab }; UI.web = { url: d.u, name: d.n }; setView('web'); },
     closeWeb: () => { const b = UI.webBack || {}; UI.web = null; UI.tab = b.tab || UI.tab; setView(b.view || null); },
     papers: () => setView('papers'),
+    learnOnly: (d) => setView('learn', { learn: { tid: d.id, mission: false } }),
+    learnDone: () => { const L = UI.learn; UI.learn = null; MU.addXP(5, 'maths'); MU.save(); if (L && L.mission) return missionNext(); setView('topic'); },
+    speakLearn: () => { const L = MU.learnFor(UI.learn.tid); MU.speak(L.read.join(' ')); },
     mockPaper: () => { let pool = MU.doneTopicIds(); if (pool.length < 3) pool = MU.allTopics().filter(x => !x.t.soon).map(x => x.t.id).slice(0, 12);
       const qs = MU.buildSet(pool, 12, [2, 3]); if (!qs.length) return MU.toast('Nothing to test yet');
       startQuiz({ title: 'Mock paper', sid: 'maths', showMarks: true, qs, onDone: (score, n, xp, res) => {
@@ -177,9 +199,9 @@
     quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
     quitSpeed: () => { stopSpeed(); setView('topic'); },
     pick: (d) => { const Q = UI.quiz; if (Q.revealed) return; const q = Q.qs[Q.i]; Q.picked = q.options[+d.k]; reveal(Q.picked === q.answer); },
-    key: (d) => { const Q = UI.quiz; if (Q && !Q.revealed) typeKey(Q, d.k, '#ansbox'); },
+    key: (d) => { const Q = UI.quiz; if (Q && !Q.revealed) typeKey(Q, d.k); },
     submit: () => { const Q = UI.quiz; if (!Q || Q.revealed) return; if (!Q.input) return MU.toast('Enter an answer first'); reveal(MU.checkNum(Q.input, Q.qs[Q.i].answer)); },
-    nextQ: () => { const Q = UI.quiz; if (Q.i + 1 >= Q.qs.length) return finishQuiz(); Q.i++; Q.input = ''; Q.picked = null; Q.revealed = false; render(); window.scrollTo(0, 0); },
+    nextQ: () => { const Q = UI.quiz; if (Q.i + 1 >= Q.qs.length) return finishQuiz(); Q.i++; Q.input = ''; Q.caret = null; Q.picked = null; Q.revealed = false; render(); window.scrollTo(0, 0); },
     quitQuiz: () => { const Q = UI.quiz; UI.quiz = null; if (Q && Q.results.length) { MU.addXP(Q.results.length * 2, Q.sid || 'maths'); MU.save(); } go(UI.tab); },
     speakQ: () => { const q = UI.quiz.qs[UI.quiz.i]; MU.speak(q.q + (q.options ? '. Options: ' + q.options.join('. ') : '')); },
     swap: () => { const M = UI.mission; if (!M) return; UI.quiz = null; if (Math.random() < 0.5) { MU.toast('Swapped to a time trial'); startSpeed(M.tid, true); } else { MU.toast('Swapped to flashcards'); startFlash(M.tid, true); } },
@@ -195,7 +217,7 @@
     flashAgain: () => { const F = UI.flash; F.queue.push(F.queue.shift()); F.on = false; render(); },
     speakFlash: () => { const F = UI.flash, c = MU.findTopic(F.tid).t.flash[F.queue[0]]; MU.speak(F.on ? c.b : c.f); },
     speed: (d) => startSpeed(d.id, false),
-    spKey: (d) => { if (UI.speed) typeKey(UI.speed, d.k, '.ansbox'); },
+    spKey: (d) => { if (UI.speed) typeKey(UI.speed, d.k); },
     spGo: () => { const P = UI.speed; if (P && P.input) speedAnswer(MU.checkNum(P.input, P.q.answer)); },
     spPick: (d) => { const P = UI.speed; if (P) speedAnswer(P.q.options[+d.k] === P.q.answer); },
     bossIntro: (d) => setView('bossIntro', { region: d.r }), startBoss: (d) => startBoss(d.r),
@@ -206,7 +228,10 @@
       if (s.coins < i.price) return MU.toast(`${i.price - s.coins} more credits needed`);
       s.coins -= i.price; s.owned.push(i.id); s.eq[i.slot] = i.id; MU.save(); MU.SFX.coin(); MU.toast(`Unlocked ${i.name}`); render(); },
     startTimer: () => { UI.view = null; UI.brk = null; endGame(true); startTimer(); },
-    openTimer: () => MU.toast(`${Math.max(0, Math.ceil((S().timer.end - Date.now()) / 60000))} minutes of focus left`),
+    openTimer: () => { if (!S().timer) return; const mins = Math.max(0, Math.ceil((S().timer.end - Date.now()) / 60000)); const m = document.createElement('div'); m.className = 'modal'; m.dataset.a = 'closeModal';
+      m.innerHTML = `<div class="sheet" data-a="noop"><span class="tag">Focus session</span><h2 style="margin-top:8px">${mins} minute${mins === 1 ? '' : 's'} left</h2><p class="dim small">Keep going — you get a bonus and a break at the end.</p>
+        <div class="spacer"></div>${MU.btn('closeModal', 'Keep going', {})}<div class="spacer"></div>${MU.btn('stopTimer', 'Stop focus session', { cls: 'line' })}</div>`; document.body.appendChild(m); },
+    stopTimer: () => { S().timer = null; MU.save(); document.querySelectorAll('.modal').forEach(m => m.remove()); restartTick(); MU.toast('Focus session stopped'); render(); },
     breakRoom: () => openBreak(),
     brkMenu: () => { clearTimeout(breathTimer); UI.brk.mode = null; render(); },
     breathe: () => { UI.brk.mode = 'breathe'; render(); runBreath(); },
@@ -232,11 +257,11 @@
     replayIntro: () => window.MU_FX && window.MU_FX.playIntro({ name: S().name, returning: true, sub: 'Your GCSE universe', onDone: () => { } })
   };
 
-  document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; const fn = A[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset, el); } });
+  document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.closest('.pad') && !el.classList.contains('go') && Date.now() - padDown < 1000) { e.preventDefault(); return; } const fn = A[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset, el); } });
   document.addEventListener('keydown', (e) => {
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     const Q = UI.view === 'quiz' && UI.quiz, P = UI.view === 'speed' && UI.speed, k = e.key;
-    const num = (fnKey, fnGo) => { if (/^[0-9]$/.test(k)) fnKey({ k }); else if (k === '-') fnKey({ k: '-' }); else if (k === '.') fnKey({ k: '.' }); else if (k === 'Backspace') fnKey({ k: 'del' }); else if (k === 'Enter') fnGo(); };
+    const num = (fnKey, fnGo) => { if (/^[0-9]$/.test(k)) fnKey({ k }); else if (k === '-') fnKey({ k: '-' }); else if (k === '.') fnKey({ k: '.' }); else if (k === 'Backspace') fnKey({ k: 'del' }); else if (k === 'ArrowLeft') fnKey({ k: 'left' }); else if (k === 'ArrowRight') fnKey({ k: 'right' }); else if (k === 'Enter') fnGo(); };
     if (Q) { const q = Q.qs[Q.i]; if (Q.revealed) { if (k === 'Enter' || k === ' ') { e.preventDefault(); A.nextQ(); } return; }
       if (q.type === 'mc') { const n = '1234abcd'.indexOf(k.toLowerCase()); if (n >= 0 && q.options[n % 4] !== undefined) A.pick({ k: n % 4 }); return; } num(A.key, A.submit); }
     else if (P) { if (P.q.type === 'mc') { const n = '1234'.indexOf(k); if (n >= 0) A.spPick({ k: n }); return; } num(A.spKey, A.spGo); }
@@ -260,7 +285,9 @@
   } else boot();
 
   if ('serviceWorker' in navigator && location.protocol === 'https:') {
-    navigator.serviceWorker.register('sw.js').then(reg => { reg.addEventListener('updatefound', () => { const nw = reg.installing; nw && nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) MU.toast('Update downloaded — ready next launch'); }); }); }).catch(() => { });
+    const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadSW || reloaded) return; reloaded = true; location.reload(); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { reg.update(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); }); reg.addEventListener('updatefound', () => { const nw = reg.installing; nw && nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) MU.toast('Update downloaded — ready next launch'); }); }); }).catch(() => { });
   }
   window.__MU = { S: () => MU.S, UI, A, render };
 })();

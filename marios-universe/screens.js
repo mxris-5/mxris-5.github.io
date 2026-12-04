@@ -55,7 +55,7 @@
           <div class="bar"><i style="width:${ps.pct}%"></i></div><p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions · ${rk[0]} rank · Highest grade cleared ${ps.top}</p></button>
         <button class="panel tap" data-a="tab" data-t="season"><div class="row"><div class="grow"><span class="tag">Season 1</span><h2 style="margin-top:6px">Tier ${tier}</h2></div><span class="dim small">${MU.XP_PER_TIER - inTier} XP to next</span></div><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></button>
       </div>
-      ${label('Tools')}<div class="row">${btn('startTimer', 'Focus 25', { cls: 'line', ic: 'clock' })}${btn('breakRoom', 'Break room', { cls: 'line', ic: 'wind' })}</div>`;
+      ${label('Tools')}<div class="row">${S().timer ? btn('openTimer', 'Focus on — stop?', { cls: 'line', ic: 'clock' }) : btn('startTimer', 'Focus 25', { cls: 'line', ic: 'clock' })}${btn('breakRoom', 'Break room', { cls: 'line', ic: 'wind' })}</div>`;
   };
 
   MU.mapScreen = () => `<div class="hubhead"><div class="kicker">Navigation</div><h1 style="margin-top:8px">Your worlds</h1><p class="dim">One world per subject. Each is built from its exam board specification, from grade 1 to grade 9.</p></div>${label('Subjects')}${MU.worldsGrid()}`;
@@ -79,6 +79,20 @@
   };
 
 
+
+  /* ---------- answer box with a text cursor ---------- */
+  MU.ansInner = (o, live) => { const s = o.input || '', c = o.caret == null ? s.length : Math.min(o.caret, s.length); const car = live ? '<i class="caret"></i>' : '';
+    if (!s) return `${car}<span class="ph">Enter answer</span>`;
+    return Array.from(s).map((ch, i) => (i === c ? car : '') + `<span class="ch" data-i="${i}">${esc(ch)}</span>`).join('') + (c >= s.length ? car : ''); };
+
+  /* ---------- learn ---------- */
+  MU.learnScreen = () => { const Lr = UI.learn, t = MU.findTopic(Lr.tid).t, L = MU.learnFor(Lr.tid), ex = L.example;
+    return `<div class="stack">${Lr.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('x', 18)}</button><span class="tag">Learn</span></div>`}
+      <div class="row"><div class="grow"><div class="kicker">Learn · 2-minute read</div><h1 style="margin-top:8px">${esc(t.title)}</h1></div><button class="iconbtn" data-a="speakLearn" aria-label="Read aloud">${icon('sound', 18)}</button></div>
+      <div class="panel learn">${L.read.map(p => `<p>${esc(p)}</p>`).join('')}</div>
+      ${ex ? `<div class="panel learn ex"><span class="tag">Worked example</span><p class="exq">${esc(ex.q)}</p><ol>${ex.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="gold"><b>Answer: ${esc(ex.a)}</b></p></div>` : ''}
+      ${L.watch ? `<div class="panel learn small"><b class="gold">Watch out:</b> ${esc(L.watch)}</div>` : ''}
+      ${btn('learnDone', Lr.mission ? 'Got it — next step' : 'Done', { ic: 'right' })}</div>`; };
   /* ---------- in-app web viewer ---------- */
   MU.srcList = (list) => list.map((x, i) => x.embed
     ? `<button class="panel tap srcrow" data-a="openWeb" data-u="${esc(x.url)}" data-n="${esc(x.name)}"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div>${icon('right', 18)}</button>`
@@ -115,9 +129,9 @@
       <div class="panel hero deco"><div class="fan"></div><span class="tag">Grade ${t.grade} · ${(t.spec || []).join(' · ')}</span><h1 style="margin-top:8px">${esc(t.title)}</h1><p class="dim">${esc(t.blurb)}</p>
         ${m && m.done ? `<p class="small gold">Cleared · best exam score ${m.best}/${m.of}</p>` : ''}</div>
       ${btn('startMission', m && m.done ? 'Replay mission' : 'Begin mission', { ic: 'play', data: `data-id="${tid}"` })}
-      <p class="dim small center">Warm-up · each video then its quiz · Key cards · Flashcards · Exam questions</p>
+      <p class="dim small center">Warm-up · Learn · each video then its quiz · Key cards · Flashcards · Exam questions</p>
       <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
-      <div class="row">${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
+      <div class="row">${MU.learnFor(tid) ? btn('learnOnly', 'Learn', { cls: 'line', ic: 'book', data: `data-id="${tid}"` }) : ''}${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
       <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
       ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites — they open right here in the app (needs internet).</p>${MU.srcList(t.sources)}` : ''}</div>`;
   };
@@ -137,7 +151,7 @@
     let body;
     if (q.type === 'mc') body = `<div class="opts">${q.options.map((o, k) => { let c = ''; if (Q.revealed) { if (o === q.answer) c = 'right'; else if (o === Q.picked) c = 'wrong'; }
       return `<button class="opt ${c}" data-a="pick" data-k="${k}" ${Q.revealed ? 'disabled' : ''}><span class="k"><span>${'ABCD'[k]}</span></span>${esc(o)}</button>`; }).join('')}</div>`;
-    else body = `<div class="ansbox ${Q.revealed ? (Q.lastOk ? 'right' : 'wrong') : ''}" id="ansbox">${Q.input ? esc(Q.input) : '<span class="ph">Enter answer</span>'}</div>${Q.revealed ? '' : pad('key', 'submit')}`;
+    else body = `<div class="ansbox ${Q.revealed ? (Q.lastOk ? 'right' : 'wrong') : ''}" id="ansbox">${MU.ansInner(Q, !Q.revealed)}</div>${Q.revealed ? '' : pad('key', 'submit')}`;
     let verdict = '';
     if (Q.revealed) { const ok = Q.lastOk;
       verdict = `<div class="verdict ${ok ? 'ok' : 'no'} pop"><h3>${icon(ok ? 'check' : 'x', 18)}${ok ? MU.pick(['Correct', 'Precise', 'Locked in', 'Exactly right']) : 'Not quite'}</h3>
@@ -179,7 +193,7 @@
   /* ---------- time trial ---------- */
   MU.speedScreen = () => { const P = UI.speed, q = P.q, t = MU.findTopic(P.tid).t, ghost = S().ghosts[P.tid] || 0;
     const body = q.type === 'mc' ? `<div class="opts">${q.options.map((o, k) => `<button class="opt" data-a="spPick" data-k="${k}"><span class="k"><span>${'ABCD'[k]}</span></span>${esc(o)}</button>`).join('')}</div>`
-      : `<div class="ansbox">${P.input ? esc(P.input) : '<span class="ph">Enter answer</span>'}</div>${pad('spKey', 'spGo')}`;
+      : `<div class="ansbox" id="ansbox">${MU.ansInner(P, true)}</div>${pad('spKey', 'spGo')}`;
     return `<div class="stack">${P.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitSpeed">${icon('x', 18)}</button><span class="tag teal">Time trial · ${esc(t.title)}</span></div>`}
       <div class="stats"><div><b id="spS">${P.score}</b><span>Score</span></div><div><b id="spT">60</b><span>Seconds</span></div><div><b>${ghost}</b><span>Record</span></div></div>
       <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${body}</div>`; };
@@ -249,5 +263,5 @@
         ${btn('testUnlock', S().testUnlock ? 'Test mode on — turn off' : 'Test mode: open every mission', { cls: 'line' })}<div class="spacer"></div>
         ${btn('testCoins', 'Test: +500 credits', { cls: 'line' })}<div class="spacer"></div>${btn('replayIntro', 'Watch the intro again', { cls: 'line' })}<div class="spacer"></div>${btn('parentLock', 'Lock', { cls: 'sm line', ic: 'lock' })}`
         : `<p class="small dim">Enter the parent password.</p><div class="lockbox"><input type="password" id="ppw" autocomplete="off" placeholder="Password">${btn('parentUnlock', 'Unlock', { cls: 'sm', ic: 'unlock' })}</div>`}</div>
-      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Corbettmaths and Cognito</p>`; };
+      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Cognito (and Corbettmaths for the first three missions)</p>`; };
 })();

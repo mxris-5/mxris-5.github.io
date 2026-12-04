@@ -367,6 +367,6 @@
     const reg = M.regions.find(r => r.id === 'r2'); reg.topics = r2; reg.built = true;
     M.regions[0].topics.forEach(t => { t.sources = SRC; });
     // Extra Cognito video for BIDMAS
-    const bid = M.regions[0].topics.find(t => t.id === 'bid'); if (bid) bid.videos = [bid.video, V('70cAYYCJBuQ', 'How to use BODMAS')];
+    const bid = M.regions[0].topics.find(t => t.id === 'bid'); if (bid) bid.videos = [V('70cAYYCJBuQ', 'How to use BODMAS')];
   }
 })();
