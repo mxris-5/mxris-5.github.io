@@ -46,6 +46,9 @@
     const nc = MU.world('cs') ? MU.nextMission('cs') : null;
     if (nc && nc.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${nc.rid}"><span class="tag red">Computer Science · Boss</span><h2 style="margin-top:8px">${esc(nc.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
     else if (nc) a += `<button class="panel tap" data-a="topic" data-id="${nc.t.id}"><span class="tag">Next · Computer Science</span><h2 style="margin-top:8px">${esc(nc.t.title)}</h2><p class="dim small">${esc(nc.t.blurb)} · Grade ${nc.t.grade}</p></button>`;
+    const ns = MU.world('science') ? MU.nextMission('science') : null;
+    if (ns && ns.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${ns.rid}"><span class="tag red">Combined Science · Boss</span><h2 style="margin-top:8px">${esc(ns.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (ns) a += `<button class="panel tap" data-a="topic" data-id="${ns.t.id}"><span class="tag">Next · Combined Science</span><h2 style="margin-top:8px">${esc(ns.t.title)}</h2><p class="dim small">${esc(ns.t.blurb)} · Grade ${ns.t.grade}</p></button>`;
     const pc = MU.world('cs') ? MU.pathStats('cs') : null;
     const last = MU.doneTopicIds().slice(-1)[0];
     const b = due ? `<button class="panel tap" data-a="startReview"><span class="tag teal">Review</span><h2 style="margin-top:8px">${due} question${due === 1 ? '' : 's'} due</h2><p class="dim small">Lock in what you learned before it fades.</p></button>`
@@ -129,10 +132,19 @@
     { name: 'Revision notes · Computer systems', note: 'Notes and questions for Paper 1 topics', url: 'https://www.physicsandmathstutor.com/computer-science-revision/gcse-ocr/computer-systems/', embed: true },
     { name: 'Revision notes · Algorithms & programming', note: 'Notes and questions for Paper 2 topics', url: 'https://www.physicsandmathstutor.com/computer-science-revision/gcse-ocr/computational-thinking-algorithms-and-programming/', embed: true },
     { name: 'OCR J277 home page', note: 'The official specification and sample papers (opens separately)', url: 'https://www.ocr.org.uk/qualifications/gcse/computer-science-j277-from-2020/', embed: false }
+  ], science: [
+    { name: 'Paper 1 · Biology 1', note: 'Edexcel 1SC0/1BH papers with mark schemes (Topics 1–5)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-biology-1/', embed: true },
+    { name: 'Paper 2 · Biology 2', note: 'Edexcel 1SC0/2BH papers with mark schemes (Topics 1, 6–9)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-biology-2/', embed: true },
+    { name: 'Paper 3 · Chemistry 1', note: 'Edexcel 1SC0/1CH papers with mark schemes (Topics 1–4)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-chemistry-1/', embed: true },
+    { name: 'Paper 4 · Chemistry 2', note: 'Edexcel 1SC0/2CH papers with mark schemes (Topics 1, 6–8)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-chemistry-2/', embed: true },
+    { name: 'Paper 5 · Physics 1', note: 'Edexcel 1SC0/1PH papers with mark schemes (Topics 1–6)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-physics-1/', embed: true },
+    { name: 'Paper 6 · Physics 2', note: 'Edexcel 1SC0/2PH papers with mark schemes (Topics 1, 8–15)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-physics-2/', embed: true },
+    { name: 'Pearson Edexcel Combined Science', note: 'The official specification PDF (opens separately)', url: 'https://qualifications.pearson.com/content/dam/pdf/GCSE/Science/2016/Specification/gcse-combinedscience-spec.pdf', embed: false }
   ] };
   const PAPER_INFO = {
     maths: { tag: 'Edexcel 1MA1 · Higher', about: 'Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' },
-    cs: { tag: 'OCR J277', about: 'Two papers in the real exam, 80 marks each, 1 hour 30 minutes. No calculator. Paper 2 Section B is programming, written in OCR Exam Reference Language or a high-level language.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © OCR, hosted by the sites shown.' } };
+    cs: { tag: 'OCR J277', about: 'Two papers in the real exam, 80 marks each, 1 hour 30 minutes. No calculator. Paper 2 Section B is programming, written in OCR Exam Reference Language or a high-level language.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © OCR, hosted by the sites shown.' },
+    science: { tag: 'Edexcel 1SC0 · Higher', about: 'Six papers in the real exam — two each for Biology, Chemistry and Physics. Each is 1 hour 10 minutes and 60 marks. You get a double grade, from 9-9 down to 1-1. Calculators allowed. Physics papers come with an equation sheet, but many equations must be learnt.', how: 'do a paper with a timer (just over a minute per mark), then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again. Always sit the Higher (H) papers.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' } };
   MU.papersScreen = () => { const sid = UI.papersSid || 'maths', I = PAPER_INFO[sid];
     return `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="${sid}">${icon('left', 18)}</button><span class="tag">${I.tag}</span></div>
     <div class="panel hero deco"><div class="fan"></div><span class="tag">Past-paper vault</span><h1 style="margin-top:8px">Real exam papers</h1><p class="dim">${I.about}</p></div>
