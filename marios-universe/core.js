@@ -183,6 +183,8 @@
     while (out.length < n && pool.length) { if (!bag.length) bag = MU.shuffle(pool); const [tid, gid] = bag.pop(); out.push(MU.makeQ(tid, gid)); }
     return out;
   };
+  // A set drawn only from chosen question types (used for the quiz after each video)
+  MU.buildSetFrom = (tid, gids, n) => { const out = []; let bag = []; while (out.length < n) { if (!bag.length) bag = MU.shuffle(gids); const q = MU.makeQ(tid, bag.pop()); if (q) out.push(q); else if (!gids.length) break; } return out; };
   MU.buildLadder = (tid, levels) => levels.map(l => MU.buildSet([tid], 1, [l])[0]).filter(Boolean);
   MU.checkNum = (input, answer) => { const v = Number(String(input).replace(/−/g, '-').replace(/,/g, '').trim());
     return input !== '' && input !== '-' && input !== '−' && Number.isFinite(v) && Math.abs(v - answer) < 1e-9; };

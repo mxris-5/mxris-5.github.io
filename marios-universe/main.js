@@ -36,18 +36,25 @@
       summary({ ic: 'review', kicker: 'Review complete', title: `${score} / ${n}`, sub: 'Wrong answers return tomorrow. Right ones return later.', stats: [[`+${score * 2}`, 'Credits'], [`+${xp}`, 'XP'], [MU.dueKeys().length, 'Still due']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }); };
 
   /* ---------- missions ---------- */
-  MU.STEPS = ['warm', 'video', 'check', 'cards', 'flash', 'exam'];
-  const STEP = { warm: 'Warm-up', video: 'Video', check: 'Check', cards: 'Key cards', flash: 'Flashcards', exam: 'Exam questions' };
-  const startMission = (tid) => { UI.mission = { tid, step: 0, warm: 0, exam: 0, examOf: 0 }; runStep(); };
-  const runStep = () => { const M = UI.mission, ft = MU.findTopic(M.tid), t = ft.t, step = MU.STEPS[M.step], title = `${t.title} · ${STEP[step]}`;
+  // Flow: warm-up → (video → quiz on that video) for every video → key cards → flashcards → exam questions
+  const STEP = { warm: 'Warm-up', video: 'Video', vq: 'Video quiz', cards: 'Key cards', flash: 'Flashcards', exam: 'Exam questions' };
+  const topicVideos = (t) => (t.videos && t.videos.length) ? t.videos : (t.video ? [t.video] : []);
+  MU.STEPS = ['warm', 'cards', 'flash', 'exam'];
+  const startMission = (tid) => { const t = MU.findTopic(tid).t, vids = topicVideos(t), steps = ['warm'];
+    vids.forEach((v, i) => steps.push('video:' + i, 'vq:' + i)); if (!vids.length) steps.push('vq:-1'); steps.push('cards', 'flash', 'exam');
+    UI.mission = { tid, step: 0, steps, warm: 0, exam: 0, examOf: 0 }; MU.STEPS = steps; runStep(); };
+  const runStep = () => { const M = UI.mission, ft = MU.findTopic(M.tid), t = ft.t, [step, arg] = M.steps[M.step].split(':'), vids = topicVideos(t);
+    const title = `${t.title} · ${STEP[step]}`;
     if (step === 'warm') startQuiz({ title, mission: true, sid: ft.sid, note: 'No pressure — this just shows what you already know.', qs: MU.buildSet([t.id], 3, [1]), onDone: (s) => { M.warm = s; missionNext(); } });
-    else if (step === 'check') startQuiz({ title, mission: true, sid: ft.sid, swappable: true, qs: MU.buildSet([t.id], 3, [1, 2]), onDone: () => missionNext() });
+    else if (step === 'video') { UI.vidIdx = +arg; UI.view = 'video'; render(); }
+    else if (step === 'vq') { const v = vids[+arg], ids = v && v.gens ? v.gens : null, n = vids.length > 3 ? 2 : 3;
+      const qs = ids ? MU.buildSetFrom(t.id, ids, n) : MU.buildSet([t.id], n, [1, 2]);
+      startQuiz({ title: v ? `Quiz · ${v.title}` : title, mission: true, sid: ft.sid, swappable: true, note: v ? 'Straight after the video — lock it in.' : '', qs, onDone: () => missionNext() }); }
     else if (step === 'exam') startQuiz({ title, mission: true, sid: ft.sid, showMarks: true, qs: MU.buildLadder(t.id, [1, 2, 2, 3, 3, 3]), onDone: (s, n) => { M.exam = s; M.examOf = n; missionNext(); } });
-    else if (step === 'video') { const vids = (t.videos && t.videos.length) ? t.videos : (t.video ? [t.video] : []); if (!vids.length) return missionNext(); UI.vidIdx = 0; UI.view = 'video'; render(); }
     else if (step === 'cards') { UI.cards = { tid: t.id, i: 0, mission: true }; UI.view = 'cards'; render(); }
     else if (step === 'flash') startFlash(t.id, true);
     window.scrollTo(0, 0); };
-  const missionNext = () => { const M = UI.mission; if (!M) return; M.step++; if (M.step >= MU.STEPS.length) return missionDone(); runStep(); };
+  const missionNext = () => { const M = UI.mission; if (!M) return; M.step++; if (M.step >= M.steps.length) return missionDone(); runStep(); };
   const missionDone = () => { const M = UI.mission, ft = MU.findTopic(M.tid), first = !MU.topicDone(M.tid), prev = S().missions[M.tid] || {};
     S().missions[M.tid] = { done: true, best: Math.max(prev.best || 0, M.exam), of: M.examOf, date: MU.today() };
     const coins = (first ? 60 : 20) + M.exam * 5, xp = first ? 120 : 40; MU.addCoins(coins); MU.addXP(xp, ft.sid); S().stats.missions++;

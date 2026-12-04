@@ -46,7 +46,7 @@
     const last = MU.doneTopicIds().slice(-1)[0];
     const b = due ? `<button class="panel tap" data-a="startReview"><span class="tag teal">Review</span><h2 style="margin-top:8px">${due} question${due === 1 ? '' : 's'} due</h2><p class="dim small">Lock in what you learned before it fades.</p></button>`
       : last ? `<button class="panel tap" data-a="speed" data-id="${last}"><span class="tag teal">Time trial</span><h2 style="margin-top:8px">Beat your record</h2><p class="dim small">60 seconds of ${esc(MU.findTopic(last).t.title)}. Record: ${s.ghosts[last] || 0}</p></button>` : '';
-    return `${offline()}<div class="hubhead"><div class="kicker">${greet}</div><h1 class="brand"><span>${esc(s.name.toUpperCase())}'S</span><span>UNIVERSE</span></h1><div class="hubrule"><i></i></div></div>
+    return `${offline()}<div class="hubhead"><div class="kicker">${greet}</div><h1 class="brand"><span>${esc(s.name)}'s</span><span>UNIVERSE</span></h1><div class="hubrule"><i></i></div></div>
       <div class="stack" style="margin-top:18px">${hero}</div>
       ${label('Choose your world')}${MU.worldsGrid()}
       ${label('Your missions')}<div class="stack">${a}${b}</div>
@@ -85,7 +85,7 @@
       <div class="panel hero deco"><div class="fan"></div><span class="tag">Grade ${t.grade} · ${(t.spec || []).join(' · ')}</span><h1 style="margin-top:8px">${esc(t.title)}</h1><p class="dim">${esc(t.blurb)}</p>
         ${m && m.done ? `<p class="small gold">Cleared · best exam score ${m.best}/${m.of}</p>` : ''}</div>
       ${btn('startMission', m && m.done ? 'Replay mission' : 'Begin mission', { ic: 'play', data: `data-id="${tid}"` })}
-      <p class="dim small center">Warm-up · Video · Check · Key cards · Flashcards · Exam questions</p>
+      <p class="dim small center">Warm-up · each video then its quiz · Key cards · Flashcards · Exam questions</p>
       <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
       <div class="row">${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
       <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
@@ -98,7 +98,7 @@
     ${['1', '2', '3'].map(k => `<button data-a="${a}" data-k="${k}">${k}</button>`).join('')}<button data-a="${a}" data-k="-">−</button><button data-a="${a}" data-k="0">0</button><button data-a="${a}" data-k=".">.</button></div>`;
   MU.pad = pad;
   MU.missionBar = () => { const M = UI.mission; if (!M) return '';
-    return `<div class="row"><button class="iconbtn" data-a="quitMission" aria-label="Leave mission">${icon('x', 18)}</button><div class="steps grow">${MU.STEPS.map((s, i) => `<i class="${i < M.step ? 'done' : i === M.step ? 'now' : ''}"></i>`).join('')}</div></div>`; };
+    return `<div class="row"><button class="iconbtn" data-a="quitMission" aria-label="Leave mission">${icon('x', 18)}</button><div class="steps grow">${M.steps.map((s, i) => `<i class="${i < M.step ? 'done' : i === M.step ? 'now' : ''}"></i>`).join('')}</div></div>`; };
   MU.quizScreen = () => {
     const Q = UI.quiz, q = Q.qs[Q.i], n = Q.qs.length;
     const head = Q.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitQuiz" aria-label="Quit">${icon('x', 18)}</button><div class="grow bar"><i style="width:${Math.round(100 * (Q.i + (Q.revealed ? 1 : 0)) / n)}%"></i></div><span class="tag">${Q.i + 1}/${n}</span></div>`;
@@ -120,7 +120,7 @@
 
   /* ---------- summary ---------- */
   MU.summaryScreen = () => { const o = UI.summary;
-    return `<div class="stack center" style="padding-top:10px">${MU.emblem(o.ic || 'star', 132)}<div class="kicker">${esc(o.kicker || 'Report')}</div><h1>${esc(o.title)}</h1>${o.sub ? `<p class="dim">${esc(o.sub)}</p>` : ''}
+    return `<div class="stack center" style="padding-top:10px">${MU.emblem(o.ic || 'star', 84)}<div class="kicker">${esc(o.kicker || 'Report')}</div><h1>${esc(o.title)}</h1>${o.sub ? `<p class="dim">${esc(o.sub)}</p>` : ''}
       ${o.stats ? `<div class="stats">${o.stats.map(x => `<div><b>${x[0]}</b><span>${esc(x[1])}</span></div>`).join('')}</div>` : ''}
       ${o.note ? `<div class="panel small" style="text-align:left">${o.note}</div>` : ''}
       ${btn(o.next || 'home', o.nextLabel || 'Continue', { ic: 'right', data: o.nextData || '' })}
@@ -131,7 +131,7 @@
     const player = navigator.onLine ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p class="dim small">Video: ${esc(v.by)} on YouTube</p>`
       : `<div class="panel center"><p>${icon('offline', 18)} Offline — the video step is skipped.</p></div>`;
     const list = vids.length > 1 ? `<div class="tabs">${vids.map((x, i) => `<button class="${i === k ? 'on' : ''}" data-a="vid" data-k="${i}">${i + 1}. ${esc(x.title)}</button>`).join('')}</div>` : '';
-    return `<div class="stack">${MU.missionBar()}<span class="tag">${esc(t.title)} · Video ${vids.length > 1 ? `${k + 1} of ${vids.length}` : ''}</span><h2>${esc(v.title)}</h2>${M.warm === 3 ? '<p class="dim small">Full marks on the warm-up — skipping is fine.</p>' : ''}${list}${player}
+    return `<div class="stack">${MU.missionBar()}<span class="tag">${esc(t.title)} · Video ${vids.length > 1 ? `${k + 1} of ${vids.length}` : ''}</span><h2>${esc(v.title)}</h2><p class="dim small">A short quiz on this video comes straight after.</p>${player}
       ${btn('missionNext', 'Watched — continue', { ic: 'right' })}${btn('missionNext', 'Skip', { cls: 'line' })}</div>`; };
   MU.cardsScreen = () => { const C = UI.cards, t = MU.findTopic(C.tid).t, c = t.cards[C.i], last = C.i === t.cards.length - 1;
     return `<div class="stack">${C.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('left', 18)}</button></div>`}
@@ -156,7 +156,7 @@
 
   /* ---------- boss ---------- */
   MU.bossIntroScreen = (rid) => { const r = MU.world('maths').regions.find(x => x.id === rid);
-    return `<div class="stack center">${MU.emblem('sword', 140)}<div class="kicker">Boss encounter</div><h1>${esc(r.name)} Guardian</h1>
+    return `<div class="stack center">${MU.emblem('sword', 84)}<div class="kicker">Boss encounter</div><h1>${esc(r.name)} Guardian</h1>
       <p class="dim">Ten exam-style questions drawn from every mission in this region.</p><div class="panel small" style="text-align:left">Every correct answer strikes the guardian. <b class="gold">Seven strikes</b> defeats it and clears the region.</div>
       ${btn('startBoss', 'Engage', { cls: 'danger', ic: 'sword', data: `data-r="${rid}"` })}${btn('world', 'Not yet', { cls: 'line', data: 'data-s="maths"' })}</div>`; };
 
@@ -195,7 +195,7 @@
 
   /* ---------- break room ---------- */
   MU.breakScreen = () => { const B = UI.brk;
-    if (B.over) return `<div class="stack center">${MU.emblem('bolt', 120)}<h1>Break over</h1><p class="dim">Rested and ready. Back in.</p>${btn('home', 'Back to it', { ic: 'right' })}${btn('startTimer', 'Another 25 minutes', { cls: 'line', ic: 'clock' })}</div>`;
+    if (B.over) return `<div class="stack center">${MU.emblem('bolt', 84)}<h1>Break over</h1><p class="dim">Rested and ready. Back in.</p>${btn('home', 'Back to it', { ic: 'right' })}${btn('startTimer', 'Another 25 minutes', { cls: 'line', ic: 'clock' })}</div>`;
     let inner;
     if (B.mode === 'breathe') inner = `<div class="panel center"><div class="breath" id="breath"></div><h2 id="bTxt">Breathe in</h2><p class="dim small">In 4 · hold 4 · out 4 · hold 4</p>${btn('brkMenu', 'Done', { cls: 'line' })}</div>`;
     else if (B.mode === 'game') inner = `<div class="row"><span class="chip coin">${icon('target', 15)}<span id="gS">0</span></span><div class="grow"></div><span class="chip timer">${icon('clock', 15)}<span id="gT">30</span></span></div><div class="game" id="game"><div class="grid"></div><div class="combo" id="gC"></div></div><p class="dim small center">Tap the teal signals. Avoid the red diamonds. Chain hits for a combo.</p>`;

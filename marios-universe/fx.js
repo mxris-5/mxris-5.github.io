@@ -137,7 +137,7 @@
   const bgCanvas = () => document.getElementById('bgfx');
   const setBackground = (on) => {
     const c = bgCanvas(); if (!c) return;
-    if (!bg) bg = new Galaxy(c, { count: 3000, scale: 0.55, cy: 0.3, dim: 0.75, fps: 30, stars: 200, spikes: 5 });
+    if (!bg) bg = new Galaxy(c, { count: 3000, scale: 0.55, cy: 0.3, dim: 0.5, fps: 30, stars: 200, spikes: 5 });
     if (on && !document.hidden) { c.style.opacity = '1'; bg.start(); }
     else { c.style.opacity = '0.35'; bg.stop(); }
   };

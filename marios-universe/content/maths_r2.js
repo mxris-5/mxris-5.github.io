@@ -27,13 +27,13 @@
   const fstr = (n, d) => { [n, d] = fr(n, d); return d === 1 ? String(n) : `${n}/${d}`; };
   const mixed = (n, d) => { [n, d] = fr(n, d); if (d === 1) return String(n); const w = Math.floor(n / d), r = n % d; return w ? `${w} ${r}/${d}` : `${r}/${d}`; };
 
-  const V = (id, title) => ({ id, title, by: 'Cognito' });
+  const V = (id, title, gens) => ({ id, title, by: 'Cognito', gens });
 
   /* ---------- 1. Factors, multiples & primes ---------- */
   const fmp = {
     id: 'fmp', title: 'Factors, Multiples & Primes', grade: '2–3', spec: ['N4'],
     blurb: 'Factors, multiples, prime numbers and prime factor trees.',
-    videos: [V('PrSf78pnTyE', 'Multiples and factors'), V('GjzKpryaTYk', 'Prime numbers'), V('FL4MPqfbFbw', 'Prime factor trees')],
+    videos: [V('PrSf78pnTyE', 'Multiples and factors', ['fmp-is-factor', 'fmp-multiple', 'fmp-count']), V('GjzKpryaTYk', 'Prime numbers', ['fmp-prime', 'fmp-next-prime']), V('FL4MPqfbFbw', 'Prime factor trees', ['fmp-from-index', 'fmp-pf'])],
     cards: [
       { title: 'Factors', lines: ['A factor divides into a number exactly.', 'Factors of 12: 1, 2, 3, 4, 6, 12.', 'Find them in pairs: 1×12, 2×6, 3×4.'] },
       { title: 'Multiples', lines: ['Multiples are the times table.', 'Multiples of 6: 6, 12, 18, 24 …', 'They go on forever.'] },
@@ -90,7 +90,7 @@
   const hcflcm = {
     id: 'hcf', title: 'HCF & LCM', grade: '3–4', spec: ['N4'],
     blurb: 'Highest common factor, lowest common multiple, and spotting which one a question wants.',
-    videos: [V('1F9CTS3aH9c', 'Highest common factor'), V('RMJs_I9Nydw', 'Lowest common multiple')],
+    videos: [V('1F9CTS3aH9c', 'Highest common factor', ['hcf-small', 'hcf-big', 'hcf-from-pf']), V('RMJs_I9Nydw', 'Lowest common multiple', ['lcm-small', 'lcm-big', 'hcf-lcm-context'])],
     cards: [
       { title: 'HCF', lines: ['Highest Common Factor.', 'The BIGGEST number that divides into both.', 'HCF of 12 and 18 = 6.'] },
       { title: 'LCM', lines: ['Lowest Common Multiple.', 'The SMALLEST number in both times tables.', 'LCM of 4 and 6 = 12.'] },
@@ -145,7 +145,7 @@
   const powers = {
     id: 'pow', title: 'Powers & Roots', grade: '2–4', spec: ['N6', 'N7'],
     blurb: 'Squares, cubes, roots and the first laws of indices.',
-    videos: [V('ZLlwb4syPx4', 'Powers and the 3 basic rules'), V('tHCM6qNdVSc', 'Multiplying and dividing powers'), V('qd9PvihkdS4', 'Estimating square roots')],
+    videos: [V('ZLlwb4syPx4', 'Powers and the 3 basic rules', ['pow-square', 'pow-cube', 'pow-power', 'pow-zero']), V('tHCM6qNdVSc', 'Multiplying and dividing powers', ['pow-law-mult', 'pow-law-div', 'pow-law-pow']), V('qd9PvihkdS4', 'Estimating square roots', ['pow-root', 'pow-estimate'])],
     cards: [
       { title: 'Squares & cubes', lines: ['5² = 5 × 5 = 25', '4³ = 4 × 4 × 4 = 64', 'Learn squares to 15² and cubes 1, 8, 27, 64, 125, 1000.'] },
       { title: 'Roots undo powers', lines: ['√49 = 7 because 7² = 49.', '∛27 = 3 because 3³ = 27.'] },
@@ -189,7 +189,7 @@
   const rounding = {
     id: 'rnd', title: 'Rounding & Estimating', grade: '2–4', spec: ['N14', 'N15'],
     blurb: 'Decimal places, significant figures, estimates and error intervals.',
-    videos: [V('qRL_taeUAPw', 'Rounding to decimal places'), V('-X0amVzMKFo', 'Significant figures'), V('JTQ2Wh5E2js', 'Estimating')],
+    videos: [V('qRL_taeUAPw', 'Rounding to decimal places', ['rnd-nearest', 'rnd-dp']), V('-X0amVzMKFo', 'Significant figures', ['rnd-sf', 'rnd-error']), V('JTQ2Wh5E2js', 'Estimating', ['rnd-estimate', 'rnd-estimate-div'])],
     cards: [
       { title: 'The rounding rule', lines: ['Look at the NEXT digit.', '5 or more → round up.', '4 or less → stay the same.'] },
       { title: 'Decimal places', lines: ['Count digits after the decimal point.', '3.476 to 1 dp → 3.5', '3.476 to 2 dp → 3.48'] },
@@ -234,7 +234,7 @@
   const fractions = {
     id: 'frac', title: 'Fractions', grade: '2–4', spec: ['N2', 'N8'],
     blurb: 'Simplify, add, subtract, multiply, divide and use mixed numbers.',
-    videos: [V('OfolhNzfVAk', 'Simplifying fractions'), V('3fY1AqnrUhQ', 'Adding and subtracting fractions'), V('qeWRewXB91g', 'Multiplying and dividing fractions'), V('BKnPKiSrUm8', 'Mixed numbers and improper fractions'), V('T6uqFvTRgjk', 'Fraction of an amount')],
+    videos: [V('OfolhNzfVAk', 'Simplifying fractions', ['frac-simplify']), V('3fY1AqnrUhQ', 'Adding and subtracting fractions', ['frac-add']), V('qeWRewXB91g', 'Multiplying and dividing fractions', ['frac-mult', 'frac-div']), V('BKnPKiSrUm8', 'Mixed numbers and improper fractions', ['frac-improper', 'frac-mixed-add']), V('T6uqFvTRgjk', 'Fraction of an amount', ['frac-of'])],
     cards: [
       { title: 'Simplifying', lines: ['Divide top and bottom by the same number.', '12/18 → ÷6 → 2/3', 'Fully simplified = nothing else divides both.'] },
       { title: 'Fraction of an amount', lines: ['Divide by the bottom, times by the top.', '3/5 of 40: 40 ÷ 5 = 8, 8 × 3 = 24'] },
@@ -278,7 +278,7 @@
   const fdp = {
     id: 'fdp', title: 'Fractions, Decimals & Percentages', grade: '2–4', spec: ['N10', 'N12'],
     blurb: 'Convert between all three, compare them, and recurring decimals.',
-    videos: [V('rzKl-Nvaf6g', 'Converting fractions, decimals and percentages'), V('jfOGPDgMrp0', 'Fractions to decimals'), V('oDF2p7Mpjsc', 'Decimals to fractions'), V('zNe2qXCDPIM', 'Recurring decimals')],
+    videos: [V('rzKl-Nvaf6g', 'Converting fractions, decimals and percentages', ['fdp-d2p', 'fdp-p2d', 'fdp-order']), V('jfOGPDgMrp0', 'Fractions to decimals', ['fdp-f2d', 'fdp-compare-amounts']), V('oDF2p7Mpjsc', 'Decimals to fractions', ['fdp-d2f']), V('zNe2qXCDPIM', 'Recurring decimals', ['fdp-recurring'])],
     cards: [
       { title: 'Decimal ↔ percentage', lines: ['Decimal → % : × 100', '0.35 = 35%', '% → decimal : ÷ 100', '7% = 0.07'] },
       { title: 'Fraction → decimal', lines: ['Divide the top by the bottom.', '3/8 = 3 ÷ 8 = 0.375'] },
