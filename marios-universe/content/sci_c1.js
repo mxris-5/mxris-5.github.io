@@ -217,7 +217,7 @@
   const molesCalc = calc('mol-mol', 2, () => { const [n, fm, c] = pick(COMP), m = MR(c), k = pick([0.1, 0.2, 0.25, 0.5, 2, 3, 4]), mass = Number((m * k).toFixed(4));
     return num(`How many moles are in ${f(mass)} g of ${n}, ${fm}? (Mr = ${f(m)})`, k, ['Moles = mass ÷ Mr', `${f(mass)} ÷ ${f(m)} = ${f(k)} mol`]); });
   const massCalc = calc('mol-mass', 2, () => { const [n, fm, c] = pick(COMP), m = MR(c), k = pick([0.1, 0.2, 0.25, 0.5, 1.5, 2, 3]);
-    return num(`Calculate the mass of ${f(k)} mol of ${n}, ${fm}. (Mr = ${f(m)})`, Number((m * k).toFixed(4)), ['Mass = moles × Mr', `${f(k)} × ${f(m)} = ${f(m * k)} g`]); });
+    return num(`Calculate the mass of ${f(k)} mol of ${n}, ${fm}, in g. (Mr = ${f(m)})`, Number((m * k).toFixed(4)), ['Mass = moles × Mr', `${f(k)} × ${f(m)} = ${f(m * k)} g`]); });
   const conc = calc('mol-conc', 2, () => { const v = pick([50, 100, 200, 250, 500]), c = pick([2, 4, 5, 8, 10, 20, 40]), m = c * v / 1000;
     return num(`${f(m)} g of salt is dissolved to make ${v} cm³ of solution. Calculate the concentration in g/dm³.`, c,
       [`Volume in dm³ = ${v} ÷ 1000 = ${f(v / 1000)} dm³`, 'Concentration = mass ÷ volume', `${f(m)} ÷ ${f(v / 1000)} = ${c} g/dm³`], { marks: 2 }); });
@@ -227,7 +227,7 @@
     ['2Na + Cl₂ → 2NaCl', 'Na', 'NaCl', 23, 58.5, 2, 2, 'Na = 23, Cl = 35.5'], ['CuCO₃ → CuO + CO₂', 'CuCO₃', 'CuO', 123.5, 79.5, 1, 1, 'Cu = 63.5, C = 12, O = 16'],
     ['2Al₂O₃ → 4Al + 3O₂', 'Al₂O₃', 'Al', 102, 27, 2, 4, 'Al = 27, O = 16'], ['Mg + 2HCl → MgCl₂ + H₂', 'Mg', 'MgCl₂', 24, 95, 1, 1, 'Mg = 24, H = 1, Cl = 35.5']];
   const react = calc('mol-react', 3, () => { const [eq, a, b, ma, mb, ca, cb, ar] = pick(RX), k = pick([0.05, 0.1, 0.2, 0.25, 0.5, 1, 2]), massA = Number((ma * k).toFixed(4)), ans = Number((k * cb / ca * mb).toFixed(4));
-    return num(`${eq}. Calculate the mass of ${b} made from ${f(massA)} g of ${a}. (Ar: ${ar})`, ans,
+    return num(`${eq}. Calculate the mass of ${b} made from ${f(massA)} g of ${a}, in g. (Ar: ${ar})`, ans,
       [`Mr of ${a} = ${f(ma)}; Mr of ${b} = ${f(mb)}`, `Moles of ${a} = ${f(massA)} ÷ ${f(ma)} = ${f(k)}`, `Ratio ${a} : ${b} = ${ca} : ${cb}, so moles of ${b} = ${f(k * cb / ca)}`, `Mass = ${f(k * cb / ca)} × ${f(mb)} = ${f(ans)} g`], { marks: 3 }); });
   const avo = calc('mol-avo', 3, () => { const k = pick([0.5, 2, 3, 4, 5, 1.5, 2.5]), x = Number((6.02 * k).toFixed(4));
     let coef = x, p = 23; while (coef >= 10) { coef = Number((coef / 10).toFixed(6)); p++; }
@@ -288,7 +288,7 @@
       'Separation: filtration (insoluble solid), crystallisation (soluble solid from solution), simple distillation (solvent from a solution), fractional distillation (liquids with different boiling points), and paper chromatography (dyes). Rf = distance moved by spot ÷ distance moved by solvent.',
       'Potable water is made by sedimentation, filtration and chlorination, or by distilling sea water. Water for chemical analysis must be deionised so no dissolved salts interfere.'],
       ex: ['A spot moves 3 cm; the solvent front moves 7.5 cm. Find Rf.', ['Rf = spot ÷ solvent', '3 ÷ 7.5'], '0.4'],
-      tip: 'Rf is always less than 1 and has no units.' } });
+      tip: 'Rf is always between 0 and 1 and has no units.' } });
 
   register('s7', [mr, moles, states]);
 
