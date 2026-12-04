@@ -43,6 +43,10 @@
     if (nm && nm.boss) a = `<button class="panel tap" data-a="bossIntro" data-r="${nm.rid}"><span class="tag red">Boss encounter</span><h2 style="margin-top:8px">${esc(nm.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
     else if (nm) a = `<button class="panel tap" data-a="topic" data-id="${nm.t.id}"><span class="tag">Next mission</span><h2 style="margin-top:8px">${esc(nm.t.title)}</h2><p class="dim small">${esc(nm.t.blurb)} · Grade ${nm.t.grade}</p></button>`;
     else a = `<div class="panel"><span class="tag">All missions cleared</span><p class="dim small">New regions are being built. Keep your review going.</p></div>`;
+    const nc = MU.world('cs') ? MU.nextMission('cs') : null;
+    if (nc && nc.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${nc.rid}"><span class="tag red">Computer Science · Boss</span><h2 style="margin-top:8px">${esc(nc.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (nc) a += `<button class="panel tap" data-a="topic" data-id="${nc.t.id}"><span class="tag">Next · Computer Science</span><h2 style="margin-top:8px">${esc(nc.t.title)}</h2><p class="dim small">${esc(nc.t.blurb)} · Grade ${nc.t.grade}</p></button>`;
+    const pc = MU.world('cs') ? MU.pathStats('cs') : null;
     const last = MU.doneTopicIds().slice(-1)[0];
     const b = due ? `<button class="panel tap" data-a="startReview"><span class="tag teal">Review</span><h2 style="margin-top:8px">${due} question${due === 1 ? '' : 's'} due</h2><p class="dim small">Lock in what you learned before it fades.</p></button>`
       : last ? `<button class="panel tap" data-a="speed" data-id="${last}"><span class="tag teal">Time trial</span><h2 style="margin-top:8px">Beat your record</h2><p class="dim small">60 seconds of ${esc(MU.findTopic(last).t.title)}. Record: ${s.ghosts[last] || 0}</p></button>` : '';
@@ -53,6 +57,8 @@
       ${label('Progress')}<div class="stack">
         <button class="panel tap" data-a="world" data-s="maths"><div class="row"><div class="grow"><span class="tag">Maths · Edexcel</span><h2 style="margin-top:6px">${ps.spec} of ${ps.specTotal} spec points</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${ps.pct}%</b></div>
           <div class="bar"><i style="width:${ps.pct}%"></i></div><p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions · ${rk[0]} rank · Highest grade cleared ${ps.top}</p></button>
+        ${pc ? `<button class="panel tap" data-a="world" data-s="cs"><div class="row"><div class="grow"><span class="tag">Computer Science · OCR</span><h2 style="margin-top:6px">${pc.spec} of ${pc.specTotal} spec sections</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pc.pct}%</b></div>
+          <div class="bar"><i style="width:${pc.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pc.done} of ${pc.total} missions · ${MU.rankOf(s.sxp.cs || 0)[0]} rank · Highest grade cleared ${pc.top}</p></button>` : ''}
         <button class="panel tap" data-a="tab" data-t="season"><div class="row"><div class="grow"><span class="tag">Season 1</span><h2 style="margin-top:6px">Tier ${tier}</h2></div><span class="dim small">${MU.XP_PER_TIER - inTier} XP to next</span></div><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></button>
       </div>
       ${label('Tools')}<div class="row">${S().timer ? btn('openTimer', 'Focus on — stop?', { cls: 'line', ic: 'clock' }) : btn('startTimer', 'Focus 25', { cls: 'line', ic: 'clock' })}${btn('breakRoom', 'Break room', { cls: 'line', ic: 'wind' })}</div>`;
@@ -75,7 +81,7 @@
     return `<div class="stack"><div class="row"><button class="iconbtn" data-a="tab" data-t="map">${icon('left', 18)}</button><span class="tag">${esc(s.board)}</span></div>
       <div class="panel hero deco"><div class="row"><div style="width:96px">${MU.planet3d(s, true)}</div><div class="grow"><h1>${esc(s.planet)}</h1><p class="dim">${esc(s.name)}</p></div></div>
         <div class="spacer"></div><div class="row"><span class="grow small">${ps.spec} of ${ps.specTotal} specification points</span><b class="gold">${ps.pct}%</b></div><div class="bar"><i style="width:${ps.pct}%"></i></div>
-        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade 9 — every point in the specification is on it.</p></div>${sid === 'maths' ? MU.examHall() : ''}</div>${regions}`;
+        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade 9 — every point in the specification is on it.</p></div>${MU.PAPERS_BY[sid] ? MU.examHall(sid) : ''}</div>${regions}`;
   };
 
 
@@ -89,8 +95,8 @@
   MU.learnScreen = () => { const Lr = UI.learn, t = MU.findTopic(Lr.tid).t, L = MU.learnFor(Lr.tid), ex = L.example;
     return `<div class="stack">${Lr.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('x', 18)}</button><span class="tag">Learn</span></div>`}
       <div class="row"><div class="grow"><div class="kicker">Learn · 2-minute read</div><h1 style="margin-top:8px">${esc(t.title)}</h1></div><button class="iconbtn" data-a="speakLearn" aria-label="Read aloud">${icon('sound', 18)}</button></div>
-      <div class="panel learn">${L.read.map(p => `<p>${esc(p)}</p>`).join('')}</div>
-      ${ex ? `<div class="panel learn ex"><span class="tag">Worked example</span><p class="exq">${esc(ex.q)}</p><ol>${ex.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="gold"><b>Answer: ${esc(ex.a)}</b></p></div>` : ''}
+      <div class="panel learn">${L.read.map(p => `<p>${esc(p)}</p>`).join('')}</div>${L.code ? `<pre class="code">${esc(L.code)}</pre>` : ''}
+      ${ex ? `<div class="panel learn ex"><span class="tag">Worked example</span><p class="exq">${esc(ex.q)}</p>${ex.code ? `<pre class="code">${esc(ex.code)}</pre>` : ''}<ol>${ex.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="gold"><b>Answer: ${esc(ex.a)}</b></p></div>` : ''}
       ${L.watch ? `<div class="panel learn small"><b class="gold">Watch out:</b> ${esc(L.watch)}</div>` : ''}
       ${btn('learnDone', Lr.mission ? 'Got it — next step' : 'Done', { ic: 'right' })}</div>`; };
   /* ---------- in-app web viewer ---------- */
@@ -112,15 +118,26 @@
     { name: 'Corbettmaths practice papers', note: 'Exam-style papers and 5-a-day', url: 'https://corbettmaths.com/contents/', embed: true },
     { name: 'Maths Genie', note: 'Past papers by grade with video solutions', url: 'https://www.mathsgenie.co.uk/papers.php', embed: false }
   ];
-  MU.examHall = () => { const done = MU.doneTopicIds().length, mocks = S().mocks || [], best = mocks.reduce((b, m) => Math.max(b, Math.round(100 * m.marks / m.of)), 0);
+  MU.examHall = (sid = 'maths') => { const done = MU.doneIn(sid).length, mocks = (sid === 'maths' ? S().mocks : (S().mocksBy || {})[sid]) || [], best = mocks.reduce((b, m) => Math.max(b, Math.round(100 * m.marks / m.of)), 0);
     return `<div class="label">Exam hall</div><div class="panel deco"><div class="row">${icon('pen', 26)}<div class="grow"><h3 style="margin:0">Mock paper</h3><p class="dim small">12 exam-style questions from every mission you've cleared, with marks. Aim for about a minute per mark.</p></div></div>
-      ${done >= 3 || S().testUnlock ? btn('mockPaper', 'Sit a mock paper', { ic: 'play' }) : `<p class="small gold">Clear ${3 - done} more mission${3 - done > 1 ? 's' : ''} to unlock.</p>`}
+      ${done >= 3 || S().testUnlock ? btn('mockPaper', 'Sit a mock paper', { ic: 'play', data: `data-s="${sid}"` }) : `<p class="small gold">Clear ${3 - done} more mission${3 - done > 1 ? 's' : ''} to unlock.</p>`}
       ${mocks.length ? `<p class="dim small" style="margin-top:8px">${mocks.length} sat · best ${best}% · last ${mocks[mocks.length - 1].marks}/${mocks[mocks.length - 1].of} marks</p>` : ''}</div>
-      <button class="panel tap" data-a="papers"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real Edexcel papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>`; };
-  MU.papersScreen = () => `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="maths">${icon('left', 18)}</button><span class="tag">Edexcel 1MA1 · Higher</span></div>
-    <div class="panel hero deco"><div class="fan"></div><span class="tag">Past-paper vault</span><h1 style="margin-top:8px">Real exam papers</h1><p class="dim">Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.</p></div>
-    <div class="panel small"><b>How to use them:</b> do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.</div>
-    ${MU.srcList(MU.PAPERS)}<p class="dim tiny center">Papers © Pearson Edexcel, hosted by the sites shown.</p></div>`;
+      <button class="panel tap" data-a="papers" data-s="${sid}"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real ${sid === 'cs' ? 'OCR' : 'Edexcel'} papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>`; };
+  MU.PAPERS_BY = { maths: MU.PAPERS, cs: [
+    { name: 'Paper 1 · Computer systems', note: 'Every OCR J277/01 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-1/', embed: true },
+    { name: 'Paper 2 · Algorithms & programming', note: 'Every OCR J277/02 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-2/', embed: true },
+    { name: 'Revision notes · Computer systems', note: 'Notes and questions for Paper 1 topics', url: 'https://www.physicsandmathstutor.com/computer-science-revision/gcse-ocr/computer-systems/', embed: true },
+    { name: 'Revision notes · Algorithms & programming', note: 'Notes and questions for Paper 2 topics', url: 'https://www.physicsandmathstutor.com/computer-science-revision/gcse-ocr/computational-thinking-algorithms-and-programming/', embed: true },
+    { name: 'OCR J277 home page', note: 'The official specification and sample papers (opens separately)', url: 'https://www.ocr.org.uk/qualifications/gcse/computer-science-j277-from-2020/', embed: false }
+  ] };
+  const PAPER_INFO = {
+    maths: { tag: 'Edexcel 1MA1 · Higher', about: 'Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' },
+    cs: { tag: 'OCR J277', about: 'Two papers in the real exam, 80 marks each, 1 hour 30 minutes. No calculator. Paper 2 Section B is programming, written in OCR Exam Reference Language or a high-level language.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © OCR, hosted by the sites shown.' } };
+  MU.papersScreen = () => { const sid = UI.papersSid || 'maths', I = PAPER_INFO[sid];
+    return `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="${sid}">${icon('left', 18)}</button><span class="tag">${I.tag}</span></div>
+    <div class="panel hero deco"><div class="fan"></div><span class="tag">Past-paper vault</span><h1 style="margin-top:8px">Real exam papers</h1><p class="dim">${I.about}</p></div>
+    <div class="panel small"><b>How to use them:</b> ${I.how}</div>
+    ${MU.srcList(MU.PAPERS_BY[sid])}<p class="dim tiny center">${I.cr}</p></div>`; };
 
   /* ---------- topic ---------- */
   MU.topicScreen = (tid) => {
@@ -159,7 +176,7 @@
         ${btn('nextQ', Q.i + 1 < n ? 'Continue' : 'Finish', { cls: ok ? '' : 'line', ic: 'right' })}`; }
     return `<div class="stack">${head}${bossBar}
       <div class="row"><span class="tag">${esc(Q.title)}</span>${marks}<div class="grow"></div>${Q.swappable && !Q.revealed ? `<button class="iconbtn" data-a="swap" aria-label="Swap activity">${icon('swap', 18)}</button>` : ''}<button class="iconbtn" data-a="speakQ" aria-label="Read aloud">${icon('sound', 18)}</button></div>
-      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext">${esc(q.q)}</div>${body}${verdict}</div>`;
+      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext">${esc(q.q)}</div>${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}${verdict}</div>`;
   };
 
   /* ---------- summary ---------- */
@@ -196,13 +213,13 @@
       : `<div class="ansbox" id="ansbox">${MU.ansInner(P, true)}</div>${pad('spKey', 'spGo')}`;
     return `<div class="stack">${P.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitSpeed">${icon('x', 18)}</button><span class="tag teal">Time trial · ${esc(t.title)}</span></div>`}
       <div class="stats"><div><b id="spS">${P.score}</b><span>Score</span></div><div><b id="spT">60</b><span>Seconds</span></div><div><b>${ghost}</b><span>Record</span></div></div>
-      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${body}</div>`; };
+      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}</div>`; };
 
   /* ---------- boss ---------- */
-  MU.bossIntroScreen = (rid) => { const r = MU.world('maths').regions.find(x => x.id === rid);
+  MU.bossIntroScreen = (rid) => { const R = MU.regionById(rid), r = R.r;
     return `<div class="stack center">${MU.emblem('sword', 84)}<div class="kicker">Boss encounter</div><h1>${esc(r.name)} Guardian</h1>
       <p class="dim">Ten exam-style questions drawn from every mission in this region.</p><div class="panel small" style="text-align:left">Every correct answer strikes the guardian. <b class="gold">Seven strikes</b> defeats it and clears the region.</div>
-      ${btn('startBoss', 'Engage', { cls: 'danger', ic: 'sword', data: `data-r="${rid}"` })}${btn('world', 'Not yet', { cls: 'line', data: 'data-s="maths"' })}</div>`; };
+      ${btn('startBoss', 'Engage', { cls: 'danger', ic: 'sword', data: `data-r="${rid}"` })}${btn('world', 'Not yet', { cls: 'line', data: `data-s="${R.sid}"` })}</div>`; };
 
   /* ---------- review ---------- */
   MU.reviewScreen = () => { const s = S(), due = MU.dueKeys(), total = Object.keys(s.deck).length, strong = Object.values(s.deck).filter(c => c.box >= 3).length, done = MU.doneTopicIds();
@@ -235,7 +252,7 @@
       <div class="panel hero deco" style="margin-top:12px"><div class="fan"></div><span class="tag">Season 1 · ends at your exams</span><h1 style="margin-top:8px">Tier ${tier} <span class="dim" style="font-size:16px">/ ${MU.MAX_TIER}</span></h1><p class="dim">${MU.XP_PER_TIER - inTier} XP to tier ${Math.min(MU.MAX_TIER, tier + 1)}</p><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></div>
       ${label('Rewards')}<div class="track">${tiers.join('')}</div>
       ${label('Earning XP')}<div class="panel small">Every question attempted <b class="gold">+2</b> · every correct answer <b class="gold">+5</b> · mission cleared <b class="gold">+120</b> · guardian defeated <b class="gold">+250</b> · completed focus session <b class="gold">+30</b></div>
-      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p></div>`; };
+      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p><h2 style="margin-top:10px">Computer Science: ${MU.rankOf(s.sxp.cs || 0)[0]}</h2><p class="dim small">${s.sxp.cs || 0} XP</p></div>`; };
 
   /* ---------- break room ---------- */
   MU.breakScreen = () => { const B = UI.brk;
@@ -263,5 +280,5 @@
         ${btn('testUnlock', S().testUnlock ? 'Test mode on — turn off' : 'Test mode: open every mission', { cls: 'line' })}<div class="spacer"></div>
         ${btn('testCoins', 'Test: +500 credits', { cls: 'line' })}<div class="spacer"></div>${btn('replayIntro', 'Watch the intro again', { cls: 'line' })}<div class="spacer"></div>${btn('parentLock', 'Lock', { cls: 'sm line', ic: 'lock' })}`
         : `<p class="small dim">Enter the parent password.</p><div class="lockbox"><input type="password" id="ppw" autocomplete="off" placeholder="Password">${btn('parentUnlock', 'Unlock', { cls: 'sm', ic: 'unlock' })}</div>`}</div>
-      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Cognito (and Corbettmaths for the first three missions)</p>`; };
+      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Cognito (and Corbettmaths for the first three missions) · Computer Science videos by Craig'n'Dave</p>`; };
 })();

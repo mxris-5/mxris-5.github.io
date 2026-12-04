@@ -201,6 +201,8 @@
       if (r.topics.every(t => !t.soon) && !MU.S.bosses[r.id]) return { sid, rid: r.id, boss: true, r }; }
     return null;
   };
+  MU.regionById = (rid) => { for (const s of MU.SUBJECTS) { const w = MU.world(s.id); if (!w) continue; const r = w.regions.find(x => x.id === rid); if (r) return { sid: s.id, r }; } return null; };
+  MU.doneIn = (sid) => MU.allTopics().filter(x => x.sid === sid && MU.topicDone(x.t.id)).map(x => x.t.id);
   MU.learnFor = (tid) => (window.MU_LEARN || {})[tid] || null;
   MU.doneTopicIds = () => MU.allTopics().filter(x => MU.topicDone(x.t.id)).map(x => x.t.id);
   // Progress is measured against the exam board specification, not just missions

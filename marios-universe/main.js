@@ -83,12 +83,12 @@
       stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [Math.max(ghost, P.score), 'Record']], next: 'speed', nextData: `data-id="${P.tid}"`, nextLabel: 'Go again', alt: ['topic', 'Back to topic', `data-id="${P.tid}"`] }); };
 
   /* ---------- guardian ---------- */
-  const startBoss = (rid) => { const r = MU.world('maths').regions.find(x => x.id === rid);
-    startQuiz({ title: 'Strike', qs: MU.buildSet(r.topics.map(t => t.id), 10, [2, 3]), showMarks: true, sid: 'maths', boss: rid, onDone: (score) => {
+  const startBoss = (rid) => { const R = MU.regionById(rid), r = R.r, sid = R.sid;
+    startQuiz({ title: 'Strike', qs: MU.buildSet(r.topics.map(t => t.id), 10, [2, 3]), showMarks: true, sid, boss: rid, onDone: (score) => {
       const win = score >= 7, coins = win ? 200 : score * 5; MU.addCoins(coins);
-      if (win) { const first = !S().bosses[rid]; S().bosses[rid] = true; if (first) MU.addXP(250, 'maths'); } MU.save();
-      summary(win ? { ic: 'trophy', kicker: 'Guardian defeated', title: `${score} / 10`, sub: 'Region cleared.', big: true, stats: [[`+${coins}`, 'Credits'], ['+250', 'XP'], [score, 'Strikes']], next: 'world', nextData: 'data-s="maths"', nextLabel: 'Back to the map' }
-        : { ic: 'shield', kicker: 'Guardian holds', title: `${score} / 10`, sub: 'Seven strikes needed. Every attempt makes you sharper.', stats: [[`+${coins}`, 'Credits'], [score, 'Strikes'], [7, 'Needed']], next: 'startBoss', nextData: `data-r="${rid}"`, nextLabel: 'Rematch', alt: ['world', 'Train first', 'data-s="maths"'] }); } }); };
+      if (win) { const first = !S().bosses[rid]; S().bosses[rid] = true; if (first) MU.addXP(250, sid); } MU.save();
+      summary(win ? { ic: 'trophy', kicker: 'Guardian defeated', title: `${score} / 10`, sub: 'Region cleared.', big: true, stats: [[`+${coins}`, 'Credits'], ['+250', 'XP'], [score, 'Strikes']], next: 'world', nextData: `data-s="${sid}"`, nextLabel: 'Back to the map' }
+        : { ic: 'shield', kicker: 'Guardian holds', title: `${score} / 10`, sub: 'Seven strikes needed. Every attempt makes you sharper.', stats: [[`+${coins}`, 'Credits'], [score, 'Strikes'], [7, 'Needed']], next: 'startBoss', nextData: `data-r="${rid}"`, nextLabel: 'Rematch', alt: ['world', 'Train first', `data-s="${sid}"`] }); } }); };
 
   /* ---------- focus timer + break room ---------- */
   const startTimer = () => { S().timer = { end: Date.now() + 25 * 60000 }; MU.save(); MU.toast('Focus session — 25 minutes. Phone face down.'); restartTick(1000); render(); };
@@ -181,19 +181,19 @@
     practice: (d) => startQuiz({ title: 'Practice', sid: MU.findTopic(d.id).sid, showMarks: true, qs: MU.buildLadder(d.id, [1, 2, 2, 3, 3, 3, 3, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'pen', kicker: 'Practice complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'practice', nextData: `data-id="${d.id}"`, nextLabel: 'More questions', alt: ['topic', 'Back to topic', `data-id="${d.id}"`] }); } }),
     openWeb: (d) => { UI.webBack = { view: UI.view, tab: UI.tab }; UI.web = { url: d.u, name: d.n }; setView('web'); },
     closeWeb: () => { const b = UI.webBack || {}; UI.web = null; UI.tab = b.tab || UI.tab; setView(b.view || null); },
-    papers: () => setView('papers'),
+    papers: (d) => { UI.papersSid = d.s || 'maths'; setView('papers'); },
     learnOnly: (d) => setView('learn', { learn: { tid: d.id, mission: false } }),
-    learnDone: () => { const L = UI.learn; UI.learn = null; MU.addXP(5, 'maths'); MU.save(); if (L && L.mission) return missionNext(); setView('topic'); },
+    learnDone: () => { const L = UI.learn; UI.learn = null; const lf = L && MU.findTopic(L.tid); MU.addXP(5, lf ? lf.sid : 'maths'); MU.save(); if (L && L.mission) return missionNext(); setView('topic'); },
     speakLearn: () => { const L = MU.learnFor(UI.learn.tid); MU.speak(L.read.join(' ')); },
-    mockPaper: () => { let pool = MU.doneTopicIds(); if (pool.length < 3) pool = MU.allTopics().filter(x => !x.t.soon).map(x => x.t.id).slice(0, 12);
+    mockPaper: (d) => { const sid = (d && d.s) || 'maths', W = MU.subj(sid); let pool = MU.doneIn(sid); if (pool.length < 3) pool = MU.allTopics().filter(x => x.sid === sid && !x.t.soon).map(x => x.t.id).slice(0, 12);
       const qs = MU.buildSet(pool, 12, [2, 3]); if (!qs.length) return MU.toast('Nothing to test yet');
-      startQuiz({ title: 'Mock paper', sid: 'maths', showMarks: true, qs, onDone: (score, n, xp, res) => {
+      startQuiz({ title: 'Mock paper', sid, showMarks: true, qs, onDone: (score, n, xp, res) => {
         const of = res.reduce((a, r) => a + (r.q.marks || 1), 0), got = res.reduce((a, r) => a + (r.ok ? (r.q.marks || 1) : 0), 0), pct = of ? Math.round(100 * got / of) : 0;
-        const s = S(); s.mocks = (s.mocks || []).concat([{ d: MU.today(), marks: got, of }]).slice(-30); const coins = 10 + got * 2; MU.addCoins(coins); MU.save();
+        const s = S(), rec = { d: MU.today(), marks: got, of }; if (sid === 'maths') s.mocks = (s.mocks || []).concat([rec]).slice(-30); else { s.mocksBy = s.mocksBy || {}; s.mocksBy[sid] = (s.mocksBy[sid] || []).concat([rec]).slice(-30); } const coins = 10 + got * 2; MU.addCoins(coins); MU.save();
         const miss = Array.from(new Set(res.filter(r => !r.ok).map(r => r.q.tid).filter(Boolean))).map(id => { const f = MU.findTopic(id); return f ? f.t.title : null; }).filter(Boolean).slice(0, 4);
         summary({ ic: 'pen', kicker: 'Mock paper', title: `${got} / ${of} marks`, sub: `${pct}% · ${score} of ${n} questions fully right.`, big: pct >= 70,
           stats: [[`${pct}%`, 'Score'], [`+${coins}`, 'Credits'], [`+${xp}`, 'XP']], note: miss.length ? `<b class="gold">Revisit:</b> ${miss.map(MU.esc).join(' · ')}` : 'Full marks on every topic tested.',
-          next: 'world', nextData: 'data-s="maths"', nextLabel: 'Back to Numeria', alt: ['mockPaper', 'Sit another'] }); } }); },
+          next: 'world', nextData: `data-s="${sid}"`, nextLabel: `Back to ${W.planet}`, alt: ['mockPaper', 'Sit another', `data-s="${sid}"`] }); } }); },
     startMission: (d) => startMission(d.id), missionNext,
     vid: (d) => { UI.vidIdx = +d.k; render(); },
     quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },

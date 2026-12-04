@@ -1,6 +1,6 @@
 /* Mario's Universe offline support: saves the app on the device so it works with no internet. */
-const VERSION = 'mu-v8';
-const FILES = ['./', 'index.html', 'style.css', 'fx.js', 'content/maths.js', 'content/maths_r2.js', 'content/maths_r3.js', 'content/qlib.js', 'content/maths_r4.js', 'content/maths_r5.js', 'content/maths_r6.js', 'content/maths_r7.js', 'content/maths_r8.js', 'content/maths_r8b.js', 'content/learn_a.js', 'content/learn_b.js', 'content/learn_c.js', 'content/learn_d.js', 'core.js', 'art.js', 'screens.js', 'main.js', 'manifest.webmanifest',
+const VERSION = 'mu-v9';
+const FILES = ['./', 'index.html', 'style.css', 'cs.css', 'fx.js', 'content/maths.js', 'content/maths_r2.js', 'content/maths_r3.js', 'content/qlib.js', 'content/maths_r4.js', 'content/maths_r5.js', 'content/maths_r6.js', 'content/maths_r7.js', 'content/maths_r8.js', 'content/maths_r8b.js', 'content/cs.js', 'content/cs_r1.js', 'content/cs_r3.js', 'content/cs_r4.js', 'content/cs_r5.js', 'content/cs_r7.js', 'content/cs_r8.js', 'content/cs_r9.js', 'content/learn_a.js', 'content/learn_b.js', 'content/learn_c.js', 'content/learn_d.js', 'core.js', 'art.js', 'screens.js', 'main.js', 'manifest.webmanifest',
   'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
 self.addEventListener('install', (e) => {
   e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
