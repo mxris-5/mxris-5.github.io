@@ -1,0 +1,244 @@
+/* Mario's Universe — main: flows, actions, rendering, start-up. */
+(() => {
+  'use strict';
+  const MU = window.MU, UI = MU.UI;
+  const $app = document.getElementById('app');
+  const S = () => MU.S;
+  let tickHandle = null;
+  const restartTick = (ms) => { clearInterval(tickHandle); tickHandle = ms ? setInterval(tick, ms) : (S().timer ? setInterval(tick, 1000) : null); };
+
+  /* ---------- quiz engine ---------- */
+  const startQuiz = (o) => { UI.quiz = Object.assign({ i: 0, input: '', picked: null, revealed: false, score: 0, results: [] }, o); UI.view = 'quiz'; render(); window.scrollTo(0, 0); };
+  const reveal = (ok) => { const Q = UI.quiz, q = Q.qs[Q.i]; Q.revealed = true; Q.lastOk = ok; if (ok) Q.score++;
+    Q.results.push({ ok, q }); MU.record(q, ok); ok ? MU.SFX.right() : MU.SFX.wrong(); MU.save(); render();
+    if (!ok) { const el = document.querySelector('.qtext'); if (el) el.classList.add('shake'); } };
+  const finishQuiz = () => { const Q = UI.quiz, xp = Q.results.length * 2 + Q.score * 5; MU.addXP(xp, Q.sid || 'maths'); MU.save();
+    const cb = Q.onDone; UI.quiz = null; cb && cb(Q.score, Q.results.length, xp); };
+  const summary = (o) => { UI.view = 'summary'; UI.summary = o; render(); window.scrollTo(0, 0); if (o.big) { MU.celebrate(); MU.SFX.win(); } else MU.SFX.coin(); };
+
+  /* ---------- daily briefing ---------- */
+  const startDaily = () => {
+    const due = MU.dueKeys().slice(0, 10).map(k => { const [t, g] = k.split(':'); return MU.makeQ(t, g); }).filter(Boolean);
+    let pool = MU.doneTopicIds(); if (!pool.length) pool = ['pv'];
+    const qs = MU.shuffle(due.concat(MU.buildSet(pool, 10 - due.length, [1, 2]))).slice(0, 10);
+    startQuiz({ title: 'Daily briefing', qs, onDone: (score, n, xp) => {
+      MU.touchStreak(); S().daily = MU.today(); let coins = 10 + score * 3, note = '';
+      if (Math.random() < 0.25) { const bonus = MU.ri(25, 75); coins += bonus; note = `<b class="gold">Supply drop:</b> +${bonus} bonus credits.`; }
+      MU.addCoins(coins); MU.save(); const nm = MU.nextMission();
+      summary({ ic: 'flame', kicker: 'Briefing complete', title: `${score} / ${n}`, sub: `${S().streak}-day streak secured.`, big: score >= 8,
+        stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [S().streak, 'Streak']], note,
+        next: nm ? (nm.boss ? 'bossIntro' : 'topic') : 'home', nextData: nm ? (nm.boss ? `data-r="${nm.rid}"` : `data-id="${nm.t.id}"`) : '',
+        nextLabel: nm ? (nm.boss ? 'Next: Guardian' : `Next: ${nm.t.title}`) : 'Home', alt: ['home', 'Back to base'] }); } });
+  };
+  const startReview = () => { const qs = MU.dueKeys().slice(0, 10).map(k => { const [t, g] = k.split(':'); return MU.makeQ(t, g); }).filter(Boolean);
+    if (!qs.length) return MU.toast('Nothing due right now');
+    startQuiz({ title: 'Review', qs: MU.shuffle(qs), onDone: (score, n, xp) => { MU.addCoins(score * 2); MU.save();
+      summary({ ic: 'review', kicker: 'Review complete', title: `${score} / ${n}`, sub: 'Wrong answers return tomorrow. Right ones return later.', stats: [[`+${score * 2}`, 'Credits'], [`+${xp}`, 'XP'], [MU.dueKeys().length, 'Still due']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }); };
+
+  /* ---------- missions ---------- */
+  MU.STEPS = ['warm', 'video', 'check', 'cards', 'flash', 'exam'];
+  const STEP = { warm: 'Warm-up', video: 'Video', check: 'Check', cards: 'Key cards', flash: 'Flashcards', exam: 'Exam questions' };
+  const startMission = (tid) => { UI.mission = { tid, step: 0, warm: 0, exam: 0, examOf: 0 }; runStep(); };
+  const runStep = () => { const M = UI.mission, ft = MU.findTopic(M.tid), t = ft.t, step = MU.STEPS[M.step], title = `${t.title} · ${STEP[step]}`;
+    if (step === 'warm') startQuiz({ title, mission: true, sid: ft.sid, note: 'No pressure — this just shows what you already know.', qs: MU.buildSet([t.id], 3, [1]), onDone: (s) => { M.warm = s; missionNext(); } });
+    else if (step === 'check') startQuiz({ title, mission: true, sid: ft.sid, swappable: true, qs: MU.buildSet([t.id], 3, [1, 2]), onDone: () => missionNext() });
+    else if (step === 'exam') startQuiz({ title, mission: true, sid: ft.sid, showMarks: true, qs: MU.buildLadder(t.id, [1, 2, 2, 3, 3, 3]), onDone: (s, n) => { M.exam = s; M.examOf = n; missionNext(); } });
+    else if (step === 'video') { UI.view = 'video'; render(); }
+    else if (step === 'cards') { UI.cards = { tid: t.id, i: 0, mission: true }; UI.view = 'cards'; render(); }
+    else if (step === 'flash') startFlash(t.id, true);
+    window.scrollTo(0, 0); };
+  const missionNext = () => { const M = UI.mission; if (!M) return; M.step++; if (M.step >= MU.STEPS.length) return missionDone(); runStep(); };
+  const missionDone = () => { const M = UI.mission, ft = MU.findTopic(M.tid), first = !MU.topicDone(M.tid), prev = S().missions[M.tid] || {};
+    S().missions[M.tid] = { done: true, best: Math.max(prev.best || 0, M.exam), of: M.examOf, date: MU.today() };
+    const coins = (first ? 60 : 20) + M.exam * 5, xp = first ? 120 : 40; MU.addCoins(coins); MU.addXP(xp, ft.sid); S().stats.missions++;
+    for (const g of ft.t.gens) { const k = M.tid + ':' + g.id; if (!S().deck[k]) S().deck[k] = { box: 1, r: 0, w: 0, due: MU.addDays(MU.today(), 1) }; }
+    MU.touchStreak(); MU.save(); UI.mission = null; const nm = MU.nextMission(), ps = MU.pathStats(ft.sid);
+    summary({ ic: 'trophy', kicker: 'Mission cleared', title: ft.t.title, sub: `Exam questions ${M.exam} / ${M.examOf}`, big: true,
+      stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [`${ps.spec}/${ps.specTotal}`, 'Spec points']],
+      note: 'Take a five-minute break before the next mission — your brain consolidates while you rest.', next: 'breakRoom', nextLabel: 'Take a break',
+      alt: nm ? [nm.boss ? 'bossIntro' : 'topic', nm.boss ? 'Next: Guardian' : `Next: ${nm.t.title}`, nm.boss ? `data-r="${nm.rid}"` : `data-id="${nm.t.id}"`] : ['home', 'Home'] }); };
+
+  /* ---------- flashcards ---------- */
+  const startFlash = (tid, mission) => { const t = MU.findTopic(tid).t; UI.flash = { tid, queue: MU.shuffle(t.flash.map((_, i) => i)), on: false, got: 0, total: t.flash.length, mission }; UI.view = 'flash'; render(); };
+
+  /* ---------- time trial ---------- */
+  const startSpeed = (tid, mission) => { UI.speed = { tid, end: Date.now() + 60000, score: 0, q: MU.buildSet([tid], 1, [1, 2])[0], input: '', mission }; UI.view = 'speed'; render(); restartTick(250); };
+  const speedAnswer = (ok) => { const P = UI.speed; MU.record(P.q, ok);
+    if (ok) { P.score++; MU.SFX.right(); P.flash = 'pop'; } else { MU.SFX.wrong(); P.flash = 'shake'; MU.toast(`Answer: ${P.q.type === 'num' ? MU.showNum(P.q.answer) : P.q.answer}`); }
+    P.q = MU.buildSet([P.tid], 1, [1, 2])[0]; P.input = ''; render(); };
+  const stopSpeed = () => { UI.speed = null; restartTick(); };
+  const speedEnd = () => { const P = UI.speed; stopSpeed(); const ghost = S().ghosts[P.tid] || 0, beat = P.score > ghost; if (beat) S().ghosts[P.tid] = P.score;
+    const coins = P.score * 2 + (beat ? 20 : 0), xp = P.score * 4 + 10; MU.addCoins(coins); MU.addXP(xp, MU.findTopic(P.tid).sid); MU.save();
+    if (P.mission) { MU.toast(beat ? `New record: ${P.score}` : `Time trial: ${P.score}`); return missionNext(); }
+    summary({ ic: 'bolt', kicker: beat ? 'New record' : 'Time trial', title: `${P.score} correct`, sub: beat ? 'You beat your record.' : `Your record is ${ghost}. Go again?`, big: beat,
+      stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [Math.max(ghost, P.score), 'Record']], next: 'speed', nextData: `data-id="${P.tid}"`, nextLabel: 'Go again', alt: ['topic', 'Back to topic', `data-id="${P.tid}"`] }); };
+
+  /* ---------- guardian ---------- */
+  const startBoss = (rid) => { const r = MU.world('maths').regions.find(x => x.id === rid);
+    startQuiz({ title: 'Strike', qs: MU.buildSet(r.topics.map(t => t.id), 10, [2, 3]), showMarks: true, sid: 'maths', boss: rid, onDone: (score) => {
+      const win = score >= 7, coins = win ? 200 : score * 5; MU.addCoins(coins);
+      if (win) { const first = !S().bosses[rid]; S().bosses[rid] = true; if (first) MU.addXP(250, 'maths'); } MU.save();
+      summary(win ? { ic: 'trophy', kicker: 'Guardian defeated', title: `${score} / 10`, sub: 'Region cleared.', big: true, stats: [[`+${coins}`, 'Credits'], ['+250', 'XP'], [score, 'Strikes']], next: 'world', nextData: 'data-s="maths"', nextLabel: 'Back to the map' }
+        : { ic: 'shield', kicker: 'Guardian holds', title: `${score} / 10`, sub: 'Seven strikes needed. Every attempt makes you sharper.', stats: [[`+${coins}`, 'Credits'], [score, 'Strikes'], [7, 'Needed']], next: 'startBoss', nextData: `data-r="${rid}"`, nextLabel: 'Rematch', alt: ['world', 'Train first', 'data-s="maths"'] }); } }); };
+
+  /* ---------- focus timer + break room ---------- */
+  const startTimer = () => { S().timer = { end: Date.now() + 25 * 60000 }; MU.save(); MU.toast('Focus session — 25 minutes. Phone face down.'); restartTick(1000); render(); };
+  const openBreak = () => { UI.brk = { end: Date.now() + 5 * 60000, over: false, mode: null }; UI.view = 'break'; restartTick(250); render(); window.scrollTo(0, 0); };
+  function tick() {
+    const left = (end) => Math.max(0, Math.ceil((end - Date.now()) / 1000)); const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    if (UI.speed) { const l = left(UI.speed.end); set('spT', l); if (l <= 0) speedEnd(); }
+    if (UI.brk && UI.brk.end) { const l = left(UI.brk.end); set('brkT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.brk.over) { UI.brk.over = true; endGame(true); render(); MU.toast('Break over — back to it'); } }
+    if (UI.game) { const l = left(UI.game.end); set('gT', l); if (l <= 0) endGame(); }
+    if (S().timer) { const l = left(S().timer.end); set('tmr', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
+      if (l <= 0) { S().timer = null; MU.save(); MU.SFX.win(); MU.toast('Focus session complete — take a break'); MU.addXP(30, 'maths'); openBreak(); } }
+  }
+  let breathTimer = null;
+  const runBreath = () => { clearTimeout(breathTimer); let ph = 0, cyc = 0; const w = ['Breathe in', 'Hold', 'Breathe out', 'Hold'];
+    const step = () => { const b = document.getElementById('breath'), t = document.getElementById('bTxt'); if (!b || !t) return;
+      t.textContent = w[ph]; if (ph === 0) b.classList.add('in'); if (ph === 2) b.classList.remove('in'); ph = (ph + 1) % 4; if (ph === 0) cyc++;
+      if (cyc < 4) breathTimer = setTimeout(step, 4000); else t.textContent = 'Reset complete'; };
+    setTimeout(step, 60); };
+  // Signal lock: tap teal signals, avoid red diamonds; combo multiplies points
+  let spawnHandle = null;
+  const startGame = () => { UI.game = { end: Date.now() + 30000, score: 0, combo: 0 }; clearInterval(spawnHandle);
+    const spawn = () => { const g = document.getElementById('game'); if (!g || !UI.game) return; const bad = Math.random() < 0.25, life = Math.max(650, 1200 - (30000 - (UI.game.end - Date.now())) / 40);
+      const d = document.createElement('button'); d.className = 'target ' + (bad ? 'bad' : 'good'); d.dataset.a = bad ? 'gBad' : 'gGood';
+      d.style.left = MU.ri(6, Math.max(8, g.clientWidth - 66)) + 'px'; d.style.top = MU.ri(30, g.clientHeight - 66) + 'px'; g.appendChild(d);
+      setTimeout(() => { if (d.isConnected) { d.remove(); if (!bad && UI.game) { UI.game.combo = 0; const c = document.getElementById('gC'); if (c) c.textContent = ''; } } }, life); };
+    spawnHandle = setInterval(spawn, 480); };
+  const endGame = (silent) => { clearInterval(spawnHandle); if (!UI.game) return; const sc = UI.game.score; UI.game = null; const best = S().ghosts._signal || 0; if (sc > best) S().ghosts._signal = sc; MU.save();
+    if (!silent) { MU.toast(sc > best ? `New record: ${sc}` : `Score ${sc} · record ${Math.max(best, sc)}`); if (UI.brk) { UI.brk.mode = null; render(); } } };
+
+  /* ---------- render ---------- */
+  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro'];
+  const render = MU.render = () => {
+    const v = UI.view; let html;
+    if (v === 'quiz') html = MU.quizScreen(); else if (v === 'summary') html = MU.summaryScreen(); else if (v === 'video') html = MU.videoScreen();
+    else if (v === 'cards') html = MU.cardsScreen(); else if (v === 'flash') html = MU.flashScreen(); else if (v === 'speed') html = MU.speedScreen();
+    else if (v === 'break') html = MU.breakScreen(); else if (v === 'world') html = MU.worldScreen(UI.world); else if (v === 'topic') html = MU.topicScreen(UI.topic);
+    else if (v === 'bossIntro') html = MU.bossIntroScreen(UI.region);
+    else html = ({ map: MU.mapScreen, review: MU.reviewScreen, locker: MU.lockerScreen, season: MU.seasonScreen, more: MU.moreScreen }[UI.tab] || MU.homeScreen)();
+    const focus = FOCUS.includes(v);
+    $app.className = focus ? 'focus' : '';
+    $app.innerHTML = MU.topbar() + html + (focus ? '' : MU.nav());
+    if (window.MU_FX) window.MU_FX.setBackground(!focus || v === 'summary' || v === 'bossIntro');
+    if (S().timer) tick();
+    if (UI.tab === 'season' && !v) { const el = document.getElementById('tnow'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  };
+  const go = (tab) => { UI.tab = tab; UI.view = null; window.scrollTo(0, 0); render(); };
+  const setView = (v, extra) => { Object.assign(UI, extra || {}); UI.view = v; window.scrollTo(0, 0); render(); };
+
+  /* ---------- actions ---------- */
+  const PARENT_HASH = '287939acd584f44a4a6aec3ea38dd2deb5b1afa83af803f379843dc0a0dfc7ad';
+  const sha256 = async (t) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); };
+  let resetArmed = false;
+  const typeKey = (obj, k, boxSel) => { if (k === 'del') obj.input = obj.input.slice(0, -1); else if (k === '-') obj.input = obj.input.startsWith('−') ? obj.input.slice(1) : '−' + obj.input;
+    else if (k === '.') { if (!obj.input.includes('.')) obj.input += (obj.input === '' || obj.input === '−') ? '0.' : '.'; } else if (obj.input.replace(/[−.]/g, '').length < 10) obj.input += k;
+    const box = document.querySelector(boxSel); if (box) box.innerHTML = obj.input ? MU.esc(obj.input) : '<span class="ph">Enter answer</span>'; MU.SFX.tap(); };
+  const A = MU.A = {
+    tab: (d) => go(d.t), home: () => go('home'), noop: () => { },
+    world: (d) => setView('world', { world: d.s || 'maths' }),
+    topic: (d) => setView('topic', { topic: d.id }),
+    soonPlanet: (d) => { const s = MU.subj(d.s), m = document.createElement('div'); m.className = 'modal'; m.dataset.a = 'closeModal';
+      m.innerHTML = `<div class="sheet" data-a="noop"><div class="row"><div style="width:90px">${MU.planet3d(s, true)}</div><div class="grow"><span class="tag">${MU.esc(s.board)}</span><h2 style="margin-top:6px">${MU.esc(s.planet)}</h2><p class="dim">${MU.esc(s.name)}</p></div></div>
+        <div class="label">In construction</div><p class="small">This world will follow the ${MU.esc(s.board.split(' ·')[0])} specification point by point, from grade 1 to grade 9. Planned sectors:</p>
+        <div class="soonlist">${(MU.PREVIEW[s.id] || []).map(x => `<span>${MU.esc(x)}</span>`).join('')}</div><div class="spacer"></div>${MU.btn('closeModal', 'Close', { cls: 'line' })}</div>`;
+      document.body.appendChild(m); },
+    closeModal: () => document.querySelectorAll('.modal').forEach(m => m.remove()),
+    soonTopic: () => MU.toast('This mission is being built'),
+    lockedTopic: () => MU.toast('Clear the previous mission first'),
+    lockedBoss: () => MU.toast('Clear every mission in this region first'),
+    startDaily, startReview,
+    recap: (d) => startQuiz({ title: 'Recap', sid: MU.findTopic(d.id).sid, qs: MU.buildSet([d.id], 5, [1, 2, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'review', kicker: 'Recap complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }),
+    practice: (d) => startQuiz({ title: 'Practice', sid: MU.findTopic(d.id).sid, showMarks: true, qs: MU.buildLadder(d.id, [1, 2, 2, 3, 3, 3, 3, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'pen', kicker: 'Practice complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'practice', nextData: `data-id="${d.id}"`, nextLabel: 'More questions', alt: ['topic', 'Back to topic', `data-id="${d.id}"`] }); } }),
+    startMission: (d) => startMission(d.id), missionNext,
+    quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
+    quitSpeed: () => { stopSpeed(); setView('topic'); },
+    pick: (d) => { const Q = UI.quiz; if (Q.revealed) return; const q = Q.qs[Q.i]; Q.picked = q.options[+d.k]; reveal(Q.picked === q.answer); },
+    key: (d) => { const Q = UI.quiz; if (Q && !Q.revealed) typeKey(Q, d.k, '#ansbox'); },
+    submit: () => { const Q = UI.quiz; if (!Q || Q.revealed) return; if (!Q.input) return MU.toast('Enter an answer first'); reveal(MU.checkNum(Q.input, Q.qs[Q.i].answer)); },
+    nextQ: () => { const Q = UI.quiz; if (Q.i + 1 >= Q.qs.length) return finishQuiz(); Q.i++; Q.input = ''; Q.picked = null; Q.revealed = false; render(); window.scrollTo(0, 0); },
+    quitQuiz: () => { const Q = UI.quiz; UI.quiz = null; if (Q && Q.results.length) { MU.addXP(Q.results.length * 2, Q.sid || 'maths'); MU.save(); } go(UI.tab); },
+    speakQ: () => { const q = UI.quiz.qs[UI.quiz.i]; MU.speak(q.q + (q.options ? '. Options: ' + q.options.join('. ') : '')); },
+    swap: () => { const M = UI.mission; if (!M) return; UI.quiz = null; if (Math.random() < 0.5) { MU.toast('Swapped to a time trial'); startSpeed(M.tid, true); } else { MU.toast('Swapped to flashcards'); startFlash(M.tid, true); } },
+    swapFlash: () => { if (!UI.mission) return; MU.toast('Swapped to a time trial'); startSpeed(UI.mission.tid, true); },
+    cardNext: () => { const C = UI.cards, t = MU.findTopic(C.tid).t; if (C.i + 1 < t.cards.length) { C.i++; render(); } else if (C.mission) { UI.cards = null; missionNext(); } else { UI.cards = null; setView('topic'); } },
+    cardPrev: () => { UI.cards.i = Math.max(0, UI.cards.i - 1); render(); },
+    cardsOnly: (d) => { UI.cards = { tid: d.id, i: 0 }; setView('cards'); },
+    speakCard: () => { const c = MU.findTopic(UI.cards.tid).t.cards[UI.cards.i]; MU.speak(c.title + '. ' + c.lines.join('. ')); },
+    flashOnly: (d) => startFlash(d.id, false),
+    flip: () => { UI.flash.on = !UI.flash.on; MU.SFX.tap(); render(); },
+    flashGot: () => { const F = UI.flash; F.queue.shift(); F.got++; F.on = false; MU.SFX.right();
+      if (!F.queue.length) { MU.addXP(F.total * 2, MU.findTopic(F.tid).sid); MU.save(); UI.flash = null; if (F.mission) return missionNext(); MU.toast('All flashcards done'); return setView('topic'); } render(); },
+    flashAgain: () => { const F = UI.flash; F.queue.push(F.queue.shift()); F.on = false; render(); },
+    speakFlash: () => { const F = UI.flash, c = MU.findTopic(F.tid).t.flash[F.queue[0]]; MU.speak(F.on ? c.b : c.f); },
+    speed: (d) => startSpeed(d.id, false),
+    spKey: (d) => { if (UI.speed) typeKey(UI.speed, d.k, '.ansbox'); },
+    spGo: () => { const P = UI.speed; if (P && P.input) speedAnswer(MU.checkNum(P.input, P.q.answer)); },
+    spPick: (d) => { const P = UI.speed; if (P) speedAnswer(P.q.options[+d.k] === P.q.answer); },
+    bossIntro: (d) => setView('bossIntro', { region: d.r }), startBoss: (d) => startBoss(d.r),
+    lockerTab: (d) => { UI.lockerTab = d.s; render(); },
+    itemTap: (d) => { const i = MU.item(d.id), s = S();
+      if (s.owned.includes(i.id)) { s.eq[i.slot] = i.id; MU.save(); MU.SFX.tap(); return render(); }
+      if (i.season) return MU.toast(`Unlocks at season tier ${i.season}`);
+      if (s.coins < i.price) return MU.toast(`${i.price - s.coins} more credits needed`);
+      s.coins -= i.price; s.owned.push(i.id); s.eq[i.slot] = i.id; MU.save(); MU.SFX.coin(); MU.toast(`Unlocked ${i.name}`); render(); },
+    startTimer: () => { UI.view = null; UI.brk = null; endGame(true); startTimer(); },
+    openTimer: () => MU.toast(`${Math.max(0, Math.ceil((S().timer.end - Date.now()) / 60000))} minutes of focus left`),
+    breakRoom: () => openBreak(),
+    brkMenu: () => { clearTimeout(breathTimer); UI.brk.mode = null; render(); },
+    breathe: () => { UI.brk.mode = 'breathe'; render(); runBreath(); },
+    game: () => { UI.brk.mode = 'game'; render(); startGame(); },
+    gGood: (d, el) => { if (!UI.game) return; UI.game.combo++; const pts = Math.min(4, 1 + Math.floor(UI.game.combo / 4)); UI.game.score += pts; MU.SFX.coin(); el.remove();
+      const s = document.getElementById('gS'), c = document.getElementById('gC'); if (s) s.textContent = UI.game.score; if (c) c.textContent = pts > 1 ? `Combo ×${pts}` : ''; },
+    gBad: (d, el) => { if (!UI.game) return; UI.game.score = Math.max(0, UI.game.score - 3); UI.game.combo = 0; MU.SFX.wrong(); el.remove();
+      const s = document.getElementById('gS'), c = document.getElementById('gC'); if (s) s.textContent = UI.game.score; if (c) c.textContent = 'Combo lost'; },
+    endBreak: () => { clearTimeout(breathTimer); endGame(true); UI.brk = null; restartTick(); go('home'); },
+    saveName: () => { const v = (document.getElementById('nm').value || '').trim(); if (!v) return; S().name = v.slice(0, 16); MU.save(); MU.toast('Saved'); render(); },
+    toggleSound: () => { S().settings.sound = !S().settings.sound; MU.save(); render(); },
+    exportCode: async () => { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S()))));
+      try { await navigator.clipboard.writeText(code); MU.toast('Code copied'); } catch (e) { const ta = document.getElementById('imp'); ta.value = code; ta.select(); MU.toast('Copy the code from the box'); } },
+    importCode: () => { const raw = (document.getElementById('imp').value || '').trim(); if (!raw) return MU.toast('Paste a code first');
+      try { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (!o || o.v !== 1) throw 0; localStorage.setItem('mu-save-v1', JSON.stringify(o)); MU.S = MU.load(); MU.save(); MU.toast('Progress loaded'); go('home'); }
+      catch (e) { MU.toast("That code didn't work"); } },
+    parentUnlock: async () => { const v = document.getElementById('ppw').value || ''; if (await sha256(v) === PARENT_HASH) { UI.parent = true; MU.toast('Parent controls unlocked'); render(); } else { MU.toast('Wrong password'); MU.SFX.wrong(); } },
+    parentLock: () => { UI.parent = false; render(); },
+    resetAsk: () => { if (!UI.parent) return; if (!resetArmed) { resetArmed = true; MU.toast('Tap again to confirm — this wipes all progress'); setTimeout(() => resetArmed = false, 4000); return; }
+      MU.S = MU.fresh(); MU.save(); resetArmed = false; UI.parent = false; MU.toast('Reset complete'); boot(); },
+    testUnlock: () => { if (!UI.parent) return; S().testUnlock = !S().testUnlock; MU.save(); MU.toast(S().testUnlock ? 'Test mode on' : 'Test mode off'); render(); },
+    testCoins: () => { if (!UI.parent) return; S().coins += 500; MU.save(); MU.toast('+500 credits'); render(); },
+    replayIntro: () => window.MU_FX && window.MU_FX.playIntro({ name: S().name, returning: true, sub: 'Your GCSE universe', onDone: () => { } })
+  };
+
+  document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; const fn = A[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset, el); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const Q = UI.view === 'quiz' && UI.quiz, P = UI.view === 'speed' && UI.speed, k = e.key;
+    const num = (fnKey, fnGo) => { if (/^[0-9]$/.test(k)) fnKey({ k }); else if (k === '-') fnKey({ k: '-' }); else if (k === '.') fnKey({ k: '.' }); else if (k === 'Backspace') fnKey({ k: 'del' }); else if (k === 'Enter') fnGo(); };
+    if (Q) { const q = Q.qs[Q.i]; if (Q.revealed) { if (k === 'Enter' || k === ' ') { e.preventDefault(); A.nextQ(); } return; }
+      if (q.type === 'mc') { const n = '1234abcd'.indexOf(k.toLowerCase()); if (n >= 0 && q.options[n % 4] !== undefined) A.pick({ k: n % 4 }); return; } num(A.key, A.submit); }
+    else if (P) { if (P.q.type === 'mc') { const n = '1234'.indexOf(k); if (n >= 0) A.spPick({ k: n }); return; } num(A.spKey, A.spGo); }
+    else if (UI.view === 'flash' && (k === ' ' || k === 'Enter')) { e.preventDefault(); A.flip(); }
+  });
+  window.addEventListener('online', render); window.addEventListener('offline', render);
+
+  /* ---------- start-up ---------- */
+  const boot = () => { UI.view = null; UI.tab = 'home'; const s = S();
+    if (!MU.doneTopicIds().length) { UI.view = 'summary'; UI.summary = { ic: 'planet', kicker: 'Welcome', title: `Your universe, ${s.name}`, sub: 'Every subject is a world. Every world is built from its exam specification, grade 1 to grade 9. Mission 01 starts at the very beginning.',
+      stats: [[s.coins, 'Credits'], ['0', 'Season tier'], ['8', 'Worlds']], next: 'startMission', nextData: 'data-id="pv"', nextLabel: 'Begin mission 01', alt: ['home', 'Explore first'] }; }
+    else if (s.daily !== MU.today()) { UI.view = 'summary'; UI.summary = { ic: 'flame', kicker: 'Welcome back', title: s.name, sub: s.streak ? `${s.streak}-day streak. Keep it alive.` : 'Your daily briefing is ready.',
+      stats: [[s.coins, 'Credits'], [s.streak, 'Streak'], [MU.tierOf(s.xp), 'Season tier']], next: 'startDaily', nextLabel: 'Start daily briefing', alt: ['home', 'Later'] }; }
+    render(); };
+  if (S().timer && S().timer.end < Date.now()) S().timer = null;
+  restartTick();
+  const returning = S().stats.answered > 0;
+  if (window.MU_FX && !sessionStorage.getItem('mu-intro')) {
+    try { sessionStorage.setItem('mu-intro', '1'); } catch (e) { }
+    window.MU_FX.playIntro({ name: S().name, returning, sub: returning ? (S().streak ? `${S().streak}-day streak` : 'Ready when you are') : 'Your GCSE universe', onDone: boot });
+  } else boot();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    navigator.serviceWorker.register('sw.js').then(reg => { reg.addEventListener('updatefound', () => { const nw = reg.installing; nw && nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) MU.toast('Update downloaded — ready next launch'); }); }); }).catch(() => { });
+  }
+  window.__MU = { S: () => MU.S, UI, A, render };
+})();

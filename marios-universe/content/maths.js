@@ -274,22 +274,39 @@
     ]
   };
 
-  const R = (id, name, icon, topics, built, grades) => ({ id, name, icon, topics, built, grades });
-  const soon = (title) => ({ title, soon: true });
+  const R = (id, name, grades, topics) => ({ id, name, grades, topics, built: topics.some(t => !t.soon) });
+  const soon = (title, spec, grade) => ({ title, spec, grade, soon: true });
+  placeValue.spec = ['N1', 'N2']; negAdd.spec = ['N1', 'N2']; negMul.spec = ['N2', 'N3']; bidmas.spec = ['N3'];
+
+  // Every reference in the Edexcel 1MA1 specification (Number, Algebra, Ratio, Geometry, Probability, Statistics)
+  const SPEC = [];
+  [['N', 16], ['A', 25], ['R', 16], ['G', 25], ['P', 9], ['S', 6]].forEach(([k, n]) => { for (let i = 1; i <= n; i++) SPEC.push(k + i); });
 
   window.MU_CONTENT = window.MU_CONTENT || {};
   window.MU_CONTENT.maths = {
-    id: 'maths', name: 'Maths', board: 'Edexcel · Higher', color: '#ffb020', icon: '📐',
-    planet: 'Numeria',
+    id: 'maths', name: 'Maths', board: 'Edexcel 1MA1 · Higher', spec: SPEC,
     regions: [
-      R('r1', 'Number Basics', '🔢', [placeValue, negAdd, negMul, bidmas], true, '1–3'),
-      R('r2', 'Fractions, Decimals & Percentages', '🍕', [soon('Fractions basics'), soon('Adding fractions'), soon('Decimals'), soon('Percentages')], false, '2–4'),
-      R('r3', 'Algebra Basics', '🔤', [soon('Simplifying'), soon('Substitution'), soon('Solving equations'), soon('Expanding brackets')], false, '2–4'),
-      R('r4', 'Ratio & Proportion', '⚖️', [soon('Ratio'), soon('Proportion'), soon('Speed, distance, time')], false, '3–5'),
-      R('r5', 'Shapes & Space', '📏', [soon('Angles'), soon('Area & perimeter'), soon('Pythagoras'), soon('Trigonometry')], false, '3–6'),
-      R('r6', 'Data & Probability', '🎲', [soon('Averages'), soon('Probability'), soon('Charts')], false, '3–6'),
-      R('r7', 'Higher Algebra', '🚀', [soon('Quadratics'), soon('Simultaneous equations'), soon('Graphs'), soon('Inequalities')], false, '5–7'),
-      R('r8', 'Grade 8–9 Summit', '🏔️', [soon('Circle theorems'), soon('Vectors'), soon('Functions'), soon('Algebraic proof'), soon('Iteration')], false, '7–9')
+      R('r1', 'Number Basics', '1–3', [placeValue, negAdd, negMul, bidmas]),
+      R('r2', 'Number Toolkit', '2–4', [soon('Factors, multiples & primes', ['N4'], '2–3'), soon('HCF & LCM', ['N4'], '3–4'), soon('Powers & roots', ['N6', 'N7'], '2–4'),
+        soon('Rounding & estimating', ['N14', 'N15'], '2–4'), soon('Fractions', ['N2', 'N8'], '2–4'), soon('Fractions, decimals & percentages', ['N10', 'N12'], '2–4'), soon('Units & measures', ['N13', 'R1', 'G14'], '2–3')]),
+      R('r3', 'Algebra Foundations', '2–4', [soon('Algebra notation & simplifying', ['A1', 'A3', 'A4'], '2–3'), soon('Substitution', ['A2'], '2–3'), soon('Expanding & factorising', ['A4'], '3–4'),
+        soon('Solving linear equations', ['A17', 'A21'], '3–4'), soon('Formulae & rearranging', ['A5', 'A6'], '3–5'), soon('Sequences', ['A23', 'A24', 'A25'], '2–4'), soon('Coordinates & straight lines', ['A8', 'A9'], '2–4')]),
+      R('r4', 'Ratio & Percentages', '3–5', [soon('Ratio', ['R3', 'R4', 'R5', 'R6', 'R8', 'N11'], '3–4'), soon('Proportion & best buys', ['R7', 'R10'], '3–4'), soon('Percentages', ['R9'], '3–5'),
+        soon('Speed, density, pressure', ['R11'], '4–5'), soon('Scale drawings & maps', ['R2'], '3–4'), soon('Growth, decay & interest', ['R16'], '4–5')]),
+      R('r5', 'Shape & Space', '2–5', [soon('Angle facts', ['G1', 'G3'], '2–4'), soon('Polygons & quadrilaterals', ['G4'], '2–4'), soon('Perimeter & area', ['G16'], '2–4'), soon('Circles, arcs & sectors', ['G9', 'G17', 'G18'], '3–6'),
+        soon('3D shapes, volume & surface area', ['G12', 'G13', 'G16', 'G17'], '3–5'), soon('Transformations', ['G7', 'G24'], '3–5'), soon('Constructions & loci', ['G2'], '4–5'), soon('Bearings & scale', ['G15'], '4–5')]),
+      R('r6', 'Data & Probability', '2–5', [soon('Sampling & charts', ['S1', 'S2'], '2–4'), soon('Averages & spread', ['S4', 'S5'], '2–4'), soon('Scatter graphs', ['S6'], '3–4'),
+        soon('Probability basics', ['P1', 'P2', 'P3', 'P4', 'P5'], '2–4'), soon('Combined events & tree diagrams', ['P6', 'P7', 'P8'], '4–6')]),
+      R('r7', 'Higher Algebra & Geometry', '4–7', [soon('Gradient & intercept', ['A10', 'R14'], '4–5'), soon('Real-life graphs', ['A12', 'A14'], '4–6'), soon('Inequalities', ['A22'], '4–5'),
+        soon('Simultaneous equations', ['A19'], '5–6'), soon('Quadratics: factorise & solve', ['A11', 'A18'], '5–6'), soon('Laws of indices & standard form', ['N7', 'N9'], '4–6'),
+        soon('Pythagoras', ['G20'], '4–5'), soon('Trigonometry (SOHCAHTOA)', ['G20', 'G21'], '5–6'), soon('Congruence & similarity', ['G5', 'G6', 'G19', 'R12'], '5–7'),
+        soon('Direct & inverse proportion', ['R10', 'R13'], '6–7'), soon('Vectors', ['G25'], '5–7'), soon('Counting strategies', ['N5'], '4–6')]),
+      R('r8', 'Grade 7–9 Summit', '7–9', [soon('Surds', ['N8'], '7–8'), soon('Recurring decimals', ['N10'], '7–8'), soon('Upper & lower bounds', ['N15', 'N16'], '6–8'),
+        soon('Fractional & negative indices', ['N7'], '7–8'), soon('Completing the square & quadratic formula', ['A11', 'A18'], '7–8'), soon('Algebraic fractions', ['A4'], '7–9'),
+        soon('Functions: inverse & composite', ['A7'], '7–8'), soon('Graph transformations', ['A13', 'G8'], '8–9'), soon('Gradients & areas under curves', ['A15', 'R15'], '8–9'),
+        soon('Circle equations & tangents', ['A16'], '8–9'), soon('Iteration', ['A20'], '7–8'), soon('Quadratic inequalities & sequences', ['A22', 'A25'], '7–9'), soon('Algebraic proof', ['A6'], '7–9'),
+        soon('Sine rule, cosine rule & ½ab sin C', ['G22', 'G23'], '7–8'), soon('Circle theorems', ['G10', 'G11'], '7–9'), soon('Vector proof', ['G25'], '8–9'),
+        soon('Histograms, cumulative frequency & box plots', ['S3', 'S4'], '6–8'), soon('Conditional probability', ['P9'], '7–9')])
     ]
   };
 })();
