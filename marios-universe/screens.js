@@ -49,7 +49,10 @@
     const ns = MU.world('science') ? MU.nextMission('science') : null;
     if (ns && ns.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${ns.rid}"><span class="tag red">Combined Science · Boss</span><h2 style="margin-top:8px">${esc(ns.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
     else if (ns) a += `<button class="panel tap" data-a="topic" data-id="${ns.t.id}"><span class="tag">Next · Combined Science</span><h2 style="margin-top:8px">${esc(ns.t.title)}</h2><p class="dim small">${esc(ns.t.blurb)} · Grade ${ns.t.grade}</p></button>`;
-    const pc = MU.world('cs') ? MU.pathStats('cs') : null;
+    const ne = MU.world('englang') ? MU.nextMission('englang') : null;
+    if (ne && ne.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${ne.rid}"><span class="tag red">English Language · Boss</span><h2 style="margin-top:8px">${esc(ne.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (ne) a += `<button class="panel tap" data-a="topic" data-id="${ne.t.id}"><span class="tag">Next · English Language</span><h2 style="margin-top:8px">${esc(ne.t.title)}</h2><p class="dim small">${esc(ne.t.blurb)} · Grade ${ne.t.grade}</p></button>`;
+    const pc = MU.world('cs') ? MU.pathStats('cs') : null, pe = MU.world('englang') ? MU.pathStats('englang') : null;
     const last = MU.doneTopicIds().slice(-1)[0];
     const b = due ? `<button class="panel tap" data-a="startReview"><span class="tag teal">Review</span><h2 style="margin-top:8px">${due} question${due === 1 ? '' : 's'} due</h2><p class="dim small">Lock in what you learned before it fades.</p></button>`
       : last ? `<button class="panel tap" data-a="speed" data-id="${last}"><span class="tag teal">Time trial</span><h2 style="margin-top:8px">Beat your record</h2><p class="dim small">60 seconds of ${esc(MU.findTopic(last).t.title)}. Record: ${s.ghosts[last] || 0}</p></button>` : '';
@@ -62,6 +65,8 @@
           <div class="bar"><i style="width:${ps.pct}%"></i></div><p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions · ${rk[0]} rank · Highest grade cleared ${ps.top}</p></button>
         ${pc ? `<button class="panel tap" data-a="world" data-s="cs"><div class="row"><div class="grow"><span class="tag">Computer Science · OCR</span><h2 style="margin-top:6px">${pc.spec} of ${pc.specTotal} spec sections</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pc.pct}%</b></div>
           <div class="bar"><i style="width:${pc.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pc.done} of ${pc.total} missions · ${MU.rankOf(s.sxp.cs || 0)[0]} rank · Highest grade cleared ${pc.top}</p></button>` : ''}
+        ${pe ? `<button class="panel tap" data-a="world" data-s="englang"><div class="row"><div class="grow"><span class="tag">English Language · AQA</span><h2 style="margin-top:6px">${pe.spec} of ${pe.specTotal} skills</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pe.pct}%</b></div>
+          <div class="bar"><i style="width:${pe.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pe.done} of ${pe.total} missions · ${MU.rankOf(s.sxp.englang || 0)[0]} rank · Highest grade cleared ${pe.top}</p></button>` : ''}
         <button class="panel tap" data-a="tab" data-t="season"><div class="row"><div class="grow"><span class="tag">Season 1</span><h2 style="margin-top:6px">Tier ${tier}</h2></div><span class="dim small">${MU.XP_PER_TIER - inTier} XP to next</span></div><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></button>
       </div>
       ${label('Tools')}<div class="row">${S().timer ? btn('openTimer', 'Focus on — stop?', { cls: 'line', ic: 'clock' }) : btn('startTimer', 'Focus 25', { cls: 'line', ic: 'clock' })}${btn('breakRoom', 'Break room', { cls: 'line', ic: 'wind' })}</div>`;
@@ -90,6 +95,11 @@
 
 
   /* ---------- answer box with a text cursor ---------- */
+  /* ---------- reading extracts (English) and model answers ---------- */
+  MU.extract = (text, from, title) => { if (!text) return ''; const n0 = from == null ? 1 : from;
+    return `<div class="extract">${title ? `<div class="xt">${esc(title)}</div>` : ''}${String(text).split('\n').map((l, i) => `<div class="xl">${n0 ? `<i>${n0 + i}</i>` : ''}<span>${esc(l)}</span></div>`).join('')}</div>`; };
+  MU.models = (ms) => (ms || []).map(m => `<div class="panel model"><span class="tag">${esc(m.label)}</span><p class="mtext">${esc(m.text)}</p>${m.why ? `<p class="small"><b class="gold">Why it scores:</b> ${esc(m.why)}</p>` : ''}</div>`).join('');
+
   MU.ansInner = (o, live) => { const s = o.input || '', c = o.caret == null ? s.length : Math.min(o.caret, s.length); const car = live ? '<i class="caret"></i>' : '';
     if (!s) return `${car}<span class="ph">Enter answer</span>`;
     return Array.from(s).map((ch, i) => (i === c ? car : '') + `<span class="ch" data-i="${i}">${esc(ch)}</span>`).join('') + (c >= s.length ? car : ''); };
@@ -98,7 +108,7 @@
   MU.learnScreen = () => { const Lr = UI.learn, t = MU.findTopic(Lr.tid).t, L = MU.learnFor(Lr.tid), ex = L.example;
     return `<div class="stack">${Lr.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('x', 18)}</button><span class="tag">Learn</span></div>`}
       <div class="row"><div class="grow"><div class="kicker">Learn · 2-minute read</div><h1 style="margin-top:8px">${esc(t.title)}</h1></div><button class="iconbtn" data-a="speakLearn" aria-label="Read aloud">${icon('sound', 18)}</button></div>
-      <div class="panel learn">${L.read.map(p => `<p>${esc(p)}</p>`).join('')}</div>${L.code ? `<pre class="code">${esc(L.code)}</pre>` : ''}
+      <div class="panel learn">${L.read.map(p => `<p>${esc(p)}</p>`).join('')}</div>${L.code ? `<pre class="code">${esc(L.code)}</pre>` : ''}${L.text ? MU.extract(L.text, 1, L.textTitle) : ''}${L.models ? `<div class="label">Model answers</div>${MU.models(L.models)}` : ''}
       ${ex ? `<div class="panel learn ex"><span class="tag">Worked example</span><p class="exq">${esc(ex.q)}</p>${ex.code ? `<pre class="code">${esc(ex.code)}</pre>` : ''}<ol>${ex.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="gold"><b>Answer: ${esc(ex.a)}</b></p></div>` : ''}
       ${L.watch ? `<div class="panel learn small"><b class="gold">Watch out:</b> ${esc(L.watch)}</div>` : ''}
       ${btn('learnDone', Lr.mission ? 'Got it — next step' : 'Done', { ic: 'right' })}</div>`; };
@@ -125,7 +135,7 @@
     return `<div class="label">Exam hall</div><div class="panel deco"><div class="row">${icon('pen', 26)}<div class="grow"><h3 style="margin:0">Mock paper</h3><p class="dim small">12 exam-style questions from every mission you've cleared, with marks. Aim for about a minute per mark.</p></div></div>
       ${done >= 3 || S().testUnlock ? btn('mockPaper', 'Sit a mock paper', { ic: 'play', data: `data-s="${sid}"` }) : `<p class="small gold">Clear ${3 - done} more mission${3 - done > 1 ? 's' : ''} to unlock.</p>`}
       ${mocks.length ? `<p class="dim small" style="margin-top:8px">${mocks.length} sat · best ${best}% · last ${mocks[mocks.length - 1].marks}/${mocks[mocks.length - 1].of} marks</p>` : ''}</div>
-      <button class="panel tap" data-a="papers" data-s="${sid}"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real ${sid === 'cs' ? 'OCR' : 'Edexcel'} papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>`; };
+      <button class="panel tap" data-a="papers" data-s="${sid}"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real ${sid === 'cs' ? 'OCR' : sid === 'englang' ? 'AQA' : 'Edexcel'} papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>${sid === 'englang' ? `<button class="panel tap" data-a="writeHub"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">Writing studio</h3><p class="dim small">Timed Question 5 practice: plan, write against the clock, then mark yourself.</p></div>${icon('right', 18)}</div></button>` : ''}`; };
   MU.PAPERS_BY = { maths: MU.PAPERS, cs: [
     { name: 'Paper 1 · Computer systems', note: 'Every OCR J277/01 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-1/', embed: true },
     { name: 'Paper 2 · Algorithms & programming', note: 'Every OCR J277/02 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-2/', embed: true },
@@ -141,9 +151,16 @@
     { name: 'Paper 6 · Physics 2', note: 'Edexcel 1SC0/2PH papers with mark schemes (Topics 1, 8–15)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-physics-2/', embed: true },
     { name: 'Pearson Edexcel Combined Science', note: 'The official specification PDF (opens separately)', url: 'https://qualifications.pearson.com/content/dam/pdf/GCSE/Science/2016/Specification/gcse-combinedscience-spec.pdf', embed: false }
   ] };
+  MU.PAPERS_BY.englang = [
+    { name: 'Paper 1 · Explorations in creative reading and writing', note: 'Every AQA 8700/1 paper, insert and mark scheme', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-english-language/aqa-paper-1', embed: true },
+    { name: 'Paper 2 · Writers\' viewpoints and perspectives', note: 'Every AQA 8700/2 paper, insert and mark scheme', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-english-language/aqa-paper-2', embed: true },
+    { name: 'AQA: the 2026 changes', note: 'What changed in the questions from summer 2026 (opens separately)', url: 'https://www.aqa.org.uk/english-language-changes', embed: false },
+    { name: 'AQA 8700 assessment resources', note: 'Official papers, mark schemes and the 2026 sample papers (opens separately)', url: 'https://www.aqa.org.uk/subjects/english/gcse/english-8700/assessment-resources', embed: false }
+  ];
   const PAPER_INFO = {
     maths: { tag: 'Edexcel 1MA1 · Higher', about: 'Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' },
     cs: { tag: 'OCR J277', about: 'Two papers in the real exam, 80 marks each, 1 hour 30 minutes. No calculator. Paper 2 Section B is programming, written in OCR Exam Reference Language or a high-level language.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © OCR, hosted by the sites shown.' },
+    englang: { tag: 'AQA 8700', about: 'Two papers, each 1 hour 45 minutes and 80 marks (50% each). Paper 1: one fiction extract + creative writing. Paper 2: two non-fiction texts (19th century + modern) + viewpoint writing.', how: 'past papers before 2026 still work for practice — but on Paper 1, Q1 is now four multiple-choice questions, Q3 names one effect, Q4 has no "student", and Q5 narrative is often a story opening. Do Q5 in the Writing studio, then mark it.', cr: 'Papers © AQA, hosted by the sites shown.' },
     science: { tag: 'Edexcel 1SC0 · Higher', about: 'Six papers in the real exam — two each for Biology, Chemistry and Physics. Each is 1 hour 10 minutes and 60 marks. You get a double grade, from 9-9 down to 1-1. Calculators allowed. Physics papers come with an equation sheet, but many equations must be learnt.', how: 'do a paper with a timer (just over a minute per mark), then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again. Always sit the Higher (H) papers.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' } };
   MU.papersScreen = () => { const sid = UI.papersSid || 'maths', I = PAPER_INFO[sid];
     return `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="${sid}">${icon('left', 18)}</button><span class="tag">${I.tag}</span></div>
@@ -161,6 +178,7 @@
       <p class="dim small center">Warm-up · Learn · each video then its quiz · Key cards · Flashcards · Exam questions</p>
       <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
       <div class="row">${MU.learnFor(tid) ? btn('learnOnly', 'Learn', { cls: 'line', ic: 'book', data: `data-id="${tid}"` }) : ''}${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
+      ${t.writing ? btn('writeHub', 'Timed writing · Writing studio', { cls: 'line', ic: 'clock', data: `data-p="${t.writing}"` }) : ''}
       <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
       ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites — they open right here in the app (needs internet).</p>${MU.srcList(t.sources)}` : ''}</div>`;
   };
@@ -188,7 +206,7 @@
         ${btn('nextQ', Q.i + 1 < n ? 'Continue' : 'Finish', { cls: ok ? '' : 'line', ic: 'right' })}`; }
     return `<div class="stack">${head}${bossBar}
       <div class="row"><span class="tag">${esc(Q.title)}</span>${marks}<div class="grow"></div>${Q.swappable && !Q.revealed ? `<button class="iconbtn" data-a="swap" aria-label="Swap activity">${icon('swap', 18)}</button>` : ''}<button class="iconbtn" data-a="speakQ" aria-label="Read aloud">${icon('sound', 18)}</button></div>
-      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext">${esc(q.q)}</div>${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}${verdict}</div>`;
+      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext">${esc(q.q)}</div>${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}${verdict}</div>`;
   };
 
   /* ---------- summary ---------- */
@@ -225,7 +243,7 @@
       : `<div class="ansbox" id="ansbox">${MU.ansInner(P, true)}</div>${pad('spKey', 'spGo')}`;
     return `<div class="stack">${P.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitSpeed">${icon('x', 18)}</button><span class="tag teal">Time trial · ${esc(t.title)}</span></div>`}
       <div class="stats"><div><b id="spS">${P.score}</b><span>Score</span></div><div><b id="spT">60</b><span>Seconds</span></div><div><b>${ghost}</b><span>Record</span></div></div>
-      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}</div>`; };
+      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}</div>`; };
 
   /* ---------- boss ---------- */
   MU.bossIntroScreen = (rid) => { const R = MU.regionById(rid), r = R.r;
@@ -264,7 +282,7 @@
       <div class="panel hero deco" style="margin-top:12px"><div class="fan"></div><span class="tag">Season 1 · ends at your exams</span><h1 style="margin-top:8px">Tier ${tier} <span class="dim" style="font-size:16px">/ ${MU.MAX_TIER}</span></h1><p class="dim">${MU.XP_PER_TIER - inTier} XP to tier ${Math.min(MU.MAX_TIER, tier + 1)}</p><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></div>
       ${label('Rewards')}<div class="track">${tiers.join('')}</div>
       ${label('Earning XP')}<div class="panel small">Every question attempted <b class="gold">+2</b> · every correct answer <b class="gold">+5</b> · mission cleared <b class="gold">+120</b> · guardian defeated <b class="gold">+250</b> · completed focus session <b class="gold">+30</b></div>
-      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p><h2 style="margin-top:10px">Computer Science: ${MU.rankOf(s.sxp.cs || 0)[0]}</h2><p class="dim small">${s.sxp.cs || 0} XP</p></div>`; };
+      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p><h2 style="margin-top:10px">Computer Science: ${MU.rankOf(s.sxp.cs || 0)[0]}</h2><p class="dim small">${s.sxp.cs || 0} XP</p><h2 style="margin-top:10px">English Language: ${MU.rankOf(s.sxp.englang || 0)[0]}</h2><p class="dim small">${s.sxp.englang || 0} XP</p></div>`; };
 
   /* ---------- break room ---------- */
   MU.breakScreen = () => { const B = UI.brk;
@@ -276,6 +294,38 @@
       <button class="panel tap" data-a="game"><div class="row">${icon('target', 26)}<div class="grow"><h3>Signal lock</h3><p class="dim small">30-second reflex test. Beat your record: ${S().ghosts._signal || 0}</p></div>${icon('right', 18)}</div></button>
       <div class="panel"><div class="row">${icon('walk', 26)}<div class="grow"><h3>Move</h3><p class="dim small">Stand, stretch, drink water. It genuinely helps memory.</p></div></div></div>`;
     return `<div class="stack"><div class="row"><div class="grow"><div class="kicker">Recharge</div><h1 style="margin-top:6px">Break room</h1></div><span class="chip timer" id="brkT">5:00</span></div>${inner}${btn('endBreak', 'End break early', { cls: 'sm line' })}</div>`; };
+
+  /* ---------- writing studio (English Q5) ---------- */
+  const mmss = (ms) => { const l = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`; };
+  MU.wordCount = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
+  const lvl = (m, of) => { const q = of / 4; return m === 0 ? 'Nothing yet' : `Level ${Math.min(4, Math.ceil(m / q))}`; };
+  MU.writeScreen = () => { const W = UI.write, tasks = window.ENG_TASKS || [], C = window.ENG_CHECK;
+    const back = `<div class="row"><button class="iconbtn" data-a="${W.stage === 'hub' ? 'writeExit' : 'writeHub'}" aria-label="Back">${icon('left', 18)}</button><span class="tag">Writing studio · Question 5</span></div>`;
+    if (W.stage === 'hub') { const hist = (S().writes || []).slice(-8).reverse(), d = S().wdraft;
+      const list = (p) => tasks.filter(t => t.paper === p).map(t => `<button class="panel tap" data-a="writePick" data-id="${t.id}"><div class="row"><div class="grow"><span class="tag">${esc(t.kind)}</span><h3 style="margin-top:6px">${esc(t.title)}</h3></div>${icon('right', 18)}</div></button>`).join('');
+      return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">45 minutes · 40 marks</span><h1 style="margin-top:8px">Writing studio</h1><p class="dim">Plan for 5 minutes, write for 35, check for 5. Then mark yourself honestly against the checklist.</p></div>
+        ${d ? `<button class="panel tap" data-a="writeResume"><span class="tag teal">Draft saved</span><h3 style="margin-top:6px">Resume: ${esc((tasks.find(t => t.id === d.id) || {}).title || 'your draft')}</h3><p class="dim small">${MU.wordCount(d.text)} words so far</p></button>` : ''}
+        ${(!W.p || W.p === 1) ? `${label('Paper 1 · description or story opening')}<div class="stack">${list(1)}</div>` : ''}
+        ${(!W.p || W.p === 2) ? `${label('Paper 2 · viewpoint writing')}<div class="stack">${list(2)}</div>` : ''}
+        ${hist.length ? `${label('Your scores')}<div class="panel small">${hist.map(h => `<div class="row whist"><span class="grow">${esc(h.title)} <span class="dim">· ${esc(h.d)} · ${h.words} words</span></span><b class="gold">${h.ao5 + h.ao6}/40</b></div>`).join('')}</div>` : ''}</div>`; }
+    const T = tasks.find(t => t.id === W.id);
+    const prompt = `<div class="panel"><span class="tag">${esc(T.kind)} · Paper ${T.paper}</span><p class="wprompt">${esc(T.prompt)}</p><p class="dim tiny">[24 marks for content and organisation · 16 marks for technical accuracy] · Task written for this app.</p></div>`;
+    if (W.stage === 'plan') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 1 · Plan</div></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>${prompt}
+      ${T.plan.map((p, i) => `<label class="wlab">${esc(p)}<textarea class="wplan" data-k="${i}" rows="2">${esc(W.plan[i] || '')}</textarea></label>`).join('')}
+      ${btn('writeGo', 'Start writing · 40 minutes', { ic: 'play' })}</div>`;
+    if (W.stage === 'write') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 2 · Write</div><span class="dim small"><span id="wWC">${MU.wordCount(W.text)}</span> words</span></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>
+      <details class="panel small"><summary class="gold">Task and your plan</summary><p>${esc(T.prompt)}</p>${T.plan.map((p, i) => W.plan[i] ? `<p><b>${esc(p)}:</b> ${esc(W.plan[i])}</p>` : '').join('')}</details>
+      <textarea id="wtext" class="wtext" placeholder="Start writing…" spellcheck="false" autocapitalize="sentences">${esc(W.text || '')}</textarea>
+      <p class="dim tiny center">Spellcheck is off, like the real exam. Your draft saves as you type.</p>${btn('writeMark', 'Finished — mark it', { ic: 'right' })}</div>`;
+    if (W.stage === 'mark') { const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), a5 = sum('ao5'), a6 = sum('ao6');
+      const items = (k) => C[k].map((c, i) => `<button class="check ${W.tick[k + i] ? 'on' : ''}" data-a="writeTick" data-k="${k + i}"><span class="box">${W.tick[k + i] ? icon('check', 14) : ''}</span><span class="grow">${esc(c[0])}</span><b>${c[1]}</b></button>`).join('');
+      return `<div class="stack">${back}<div class="kicker">Step 3 · Mark yourself</div><p class="dim small">Read your piece again first. Tick only what is truly there — ask a teacher to check one piece now and then so your marking stays honest.</p>
+        <details class="panel small"><summary class="gold">Your writing (${MU.wordCount(W.text)} words)</summary><p class="mtext" style="white-space:pre-wrap">${esc(W.text || '')}</p></details>
+        ${label('Content & organisation · AO5')}<div class="stack">${items('ao5')}</div>
+        ${label('Technical accuracy · AO6')}<div class="stack">${items('ao6')}</div>
+        <div class="stats"><div><b>${a5}/24</b><span>AO5 · ${lvl(a5, 24)}</span></div><div><b>${a6}/16</b><span>AO6 · ${lvl(a6, 16)}</span></div><div><b>${a5 + a6}/40</b><span>Total</span></div></div>
+        ${btn('writeSave', 'Save my score', { ic: 'check' })}</div>`; }
+    return ''; };
 
   /* ---------- more ---------- */
   MU.moreScreen = () => { const s = S(), acc = s.stats.answered ? Math.round(100 * s.stats.correct / s.stats.answered) : 0;
@@ -292,5 +342,5 @@
         ${btn('testUnlock', S().testUnlock ? 'Test mode on — turn off' : 'Test mode: open every mission', { cls: 'line' })}<div class="spacer"></div>
         ${btn('testCoins', 'Test: +500 credits', { cls: 'line' })}<div class="spacer"></div>${btn('replayIntro', 'Watch the intro again', { cls: 'line' })}<div class="spacer"></div>${btn('parentLock', 'Lock', { cls: 'sm line', ic: 'lock' })}`
         : `<p class="small dim">Enter the parent password.</p><div class="lockbox"><input type="password" id="ppw" autocomplete="off" placeholder="Password">${btn('parentUnlock', 'Unlock', { cls: 'sm', ic: 'unlock' })}</div>`}</div>
-      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Cognito (and Corbettmaths for the first three missions) · Computer Science videos by Craig'n'Dave</p>`; };
+      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Cognito (and Corbettmaths for the first three missions) · Computer Science videos by Craig'n'Dave · English Language videos by Mr Bruff</p>`; };
 })();

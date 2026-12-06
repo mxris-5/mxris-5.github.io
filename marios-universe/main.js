@@ -98,6 +98,9 @@
     if (UI.speed) { const l = left(UI.speed.end); set('spT', l); if (l <= 0) speedEnd(); }
     if (UI.brk && UI.brk.end) { const l = left(UI.brk.end); set('brkT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.brk.over) { UI.brk.over = true; endGame(true); render(); MU.toast('Break over — back to it'); } }
     if (UI.game) { const l = left(UI.game.end); set('gT', l); if (l <= 0) endGame(); }
+    if (UI.view === 'write' && UI.write && UI.write.end) { const W = UI.write, l = left(W.end); set('wT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
+      if (W.stage === 'write' && l <= 300 && !W.warned) { W.warned = true; MU.toast('5 minutes left — stop and check your punctuation'); }
+      if (l <= 0 && !W.over) { W.over = true; MU.SFX.win(); MU.toast(W.stage === 'plan' ? 'Planning time is up — start writing' : 'Time! Finish your sentence, then mark it'); } }
     if (S().timer) { const l = left(S().timer.end); set('tmr', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
       if (l <= 0) { S().timer = null; MU.save(); MU.SFX.win(); MU.toast('Focus session complete — take a break'); MU.addXP(30, 'maths'); openBreak(); } }
   }
@@ -118,15 +121,23 @@
   const endGame = (silent) => { clearInterval(spawnHandle); if (!UI.game) return; const sc = UI.game.score; UI.game = null; const best = S().ghosts._signal || 0; if (sc > best) S().ghosts._signal = sc; MU.save();
     if (!silent) { MU.toast(sc > best ? `New record: ${sc}` : `Score ${sc} · record ${Math.max(best, sc)}`); if (UI.brk) { UI.brk.mode = null; render(); } } };
 
+  /* ---------- writing studio: drafts save as you type ---------- */
+  let draftT = null;
+  const saveDraft = () => { const W = UI.write; if (!W || !W.id) return; S().wdraft = { id: W.id, stage: W.stage, plan: W.plan, text: W.text, end: W.end, start: W.start, tick: W.tick }; MU.save(); };
+  document.addEventListener('input', (e) => { const W = UI.write; if (!W || UI.view !== 'write') return;
+    if (e.target.id === 'wtext') { W.text = e.target.value; const c = document.getElementById('wWC'); if (c) c.textContent = MU.wordCount(W.text); }
+    else if (e.target.classList.contains('wplan')) W.plan[+e.target.dataset.k] = e.target.value; else return;
+    clearTimeout(draftT); draftT = setTimeout(saveDraft, 600); });
+
   /* ---------- render ---------- */
-  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web', 'learn'];
+  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web', 'learn', 'write'];
   const render = MU.render = () => {
     const v = UI.view; let html;
     if (v === 'quiz') html = MU.quizScreen(); else if (v === 'summary') html = MU.summaryScreen(); else if (v === 'video') html = MU.videoScreen();
     else if (v === 'cards') html = MU.cardsScreen(); else if (v === 'flash') html = MU.flashScreen(); else if (v === 'speed') html = MU.speedScreen();
     else if (v === 'break') html = MU.breakScreen(); else if (v === 'world') html = MU.worldScreen(UI.world); else if (v === 'topic') html = MU.topicScreen(UI.topic);
     else if (v === 'bossIntro') html = MU.bossIntroScreen(UI.region);
-    else if (v === 'learn') html = MU.learnScreen(); else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
+    else if (v === 'learn') html = MU.learnScreen(); else if (v === 'write') html = MU.writeScreen(); else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
     else html = ({ map: MU.mapScreen, review: MU.reviewScreen, locker: MU.lockerScreen, season: MU.seasonScreen, more: MU.moreScreen }[UI.tab] || MU.homeScreen)();
     const focus = FOCUS.includes(v);
     $app.className = focus ? 'focus' : '';
@@ -195,6 +206,21 @@
           stats: [[`${pct}%`, 'Score'], [`+${coins}`, 'Credits'], [`+${xp}`, 'XP']], note: miss.length ? `<b class="gold">Revisit:</b> ${miss.map(MU.esc).join(' · ')}` : 'Full marks on every topic tested.',
           next: 'world', nextData: `data-s="${sid}"`, nextLabel: `Back to ${W.planet}`, alt: ['mockPaper', 'Sit another', `data-s="${sid}"`] }); } }); },
     startMission: (d) => startMission(d.id), missionNext,
+    writeHub: (d) => { UI.write = { stage: 'hub', p: d && d.p ? +d.p : 0 }; restartTick(); setView('write'); },
+    writeExit: () => { UI.write = null; restartTick(); setView('world', { world: 'englang' }); },
+    writePick: (d) => { UI.write = { stage: 'plan', id: d.id, plan: [], text: '', tick: {}, end: Date.now() + 5 * 60000, start: Date.now() }; saveDraft(); restartTick(1000); setView('write'); },
+    writeResume: () => { const d = S().wdraft; if (!d) return; UI.write = Object.assign({ plan: [], text: '', tick: {} }, d, { stage: d.stage === 'plan' ? 'plan' : 'write' });
+      if (!UI.write.end || UI.write.end < Date.now()) UI.write.end = Date.now() + (UI.write.stage === 'plan' ? 5 : 40) * 60000; restartTick(1000); setView('write'); },
+    writeGo: () => { const W = UI.write; W.stage = 'write'; W.end = Date.now() + 40 * 60000; W.warned = W.over = false; saveDraft(); restartTick(1000); setView('write'); },
+    writeMark: () => { const W = UI.write; if (MU.wordCount(W.text) < 30) return MU.toast('Write a bit more first — at least a paragraph'); W.stage = 'mark'; W.end = null; saveDraft(); restartTick(); setView('write'); },
+    writeTick: (d) => { const W = UI.write; W.tick[d.k] = !W.tick[d.k]; MU.SFX.tap(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+    writeSave: () => { const W = UI.write, C = window.ENG_CHECK, T = (window.ENG_TASKS || []).find(t => t.id === W.id) || {};
+      const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), ao5 = sum('ao5'), ao6 = sum('ao6'), words = MU.wordCount(W.text);
+      const s = S(); s.writes = (s.writes || []).concat([{ d: MU.today(), id: W.id, title: T.title, ao5, ao6, words, mins: Math.round((Date.now() - (W.start || Date.now())) / 60000) }]).slice(-40);
+      s.wdraft = null; const coins = 30 + Math.round((ao5 + ao6) / 2), xp = 60; MU.addCoins(coins); MU.addXP(xp, 'englang'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+      summary({ ic: 'pen', kicker: 'Writing saved', title: `${ao5 + ao6} / 40`, sub: `${T.title || 'Question 5'} · ${words} words`, big: ao5 + ao6 >= 30,
+        stats: [[`${ao5}/24`, 'AO5'], [`${ao6}/16`, 'AO6'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — that is your target for the next piece.',
+        next: 'writeHub', nextLabel: 'Back to the Writing studio', alt: ['world', 'Back to Wordspire', 'data-s="englang"'] }); },
     vid: (d) => { UI.vidIdx = +d.k; render(); },
     quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
     quitSpeed: () => { stopSpeed(); setView('topic'); },
