@@ -1,0 +1,1204 @@
+/* Mario's Universe — core: data, save, rewards, review deck, question engine. */
+(() => {
+  'use strict';
+  const MU = window.MU = window.MU || {};
+  const CONTENT = window.MU_CONTENT || {};
+  MU.CONTENT = CONTENT;
+
+  /* ---------- helpers ---------- */
+  MU.esc = (s) => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  MU.shuffle = (a) => { a = a.slice(); for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+  MU.pick = (a) => a[Math.floor(Math.random() * a.length)];
+  MU.ri = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  MU.pad2 = (n) => String(n).padStart(2, '0');
+  const dstr = (d) => `${d.getFullYear()}-${MU.pad2(d.getMonth() + 1)}-${MU.pad2(d.getDate())}`;
+  MU.today = () => dstr(new Date());
+  MU.addDays = (s, n) => { const [y, m, d] = s.split('-').map(Number); const dt = new Date(y, m - 1, d); dt.setDate(dt.getDate() + n); return dstr(dt); };
+  MU.daysBetween = (a, b) => { const p = s => { const [y, m, d] = s.split('-').map(Number); return Date.UTC(y, m - 1, d); }; return Math.round((p(b) - p(a)) / 864e5); };
+  MU.showNum = (n) => (n < 0 ? '−' : '') + Math.abs(n).toLocaleString('en-GB', { maximumFractionDigits: 6 });
+
+  /* ---------- subjects ---------- */
+  MU.SUBJECTS = [
+    { id: 'maths', name: 'Maths', planet: 'Numeria', board: 'Edexcel · Higher', c1: '#ffc93c', c2: '#ff6a3d' },
+    { id: 'science', name: 'Combined Science', planet: 'Atomos', board: 'Edexcel · Higher', c1: '#3ddc84', c2: '#0e7490' },
+    { id: 'englang', name: 'English Language', planet: 'Wordspire', board: 'AQA', c1: '#f048c8', c2: '#7c3aed' },
+    { id: 'englit', name: 'English Literature', planet: 'Quillhaven', board: 'AQA', c1: '#a78bfa', c2: '#db2777' },
+    { id: 'cs', name: 'Computer Science', planet: 'Bytecore', board: 'OCR', c1: '#22d3ee', c2: '#2563eb' },
+    { id: 'history', name: 'History', planet: 'Chronos', board: 'Edexcel', c1: '#f59e0b', c2: '#7f1d1d' },
+    { id: 'rs', name: 'Religious Studies', planet: 'Sanctum', board: 'Edexcel', c1: '#fde68a', c2: '#d97706' },
+    { id: 'french', name: 'French', planet: 'Lumière', board: 'AQA · Foundation', c1: '#60a5fa', c2: '#ef4444' }
+  ];
+  MU.PREVIEW = {
+    science: ['Cells & control', 'Genetics', 'Health & disease', 'Ecosystems', 'Atomic structure', 'Bonding', 'Rates of reaction', 'Fuels & Earth', 'Forces & motion', 'Energy', 'Waves & EM spectrum', 'Electricity', 'Magnetism', 'Radioactivity', 'Required practicals (6-markers)', 'Equations to learn'],
+    englang: ['Paper 1: Q1–Q5 game plans', 'Paper 2: Q1–Q5 game plans', 'Creative writing', 'Persuasive writing', 'Language techniques', 'Spelling & punctuation'],
+    englit: ['Shakespeare play', '19th-century novel', 'Modern text', 'Poetry anthology', 'Unseen poetry', 'Quote vault', 'Themes & characters'],
+    cs: ['Systems architecture', 'Memory & storage', 'Binary & hex', 'Networks', 'Cyber security', 'Systems software', 'Ethics & law', 'Algorithms', 'Python programming', 'Logic gates', 'Trace tables'],
+    history: ['Medicine in Britain 1250–present', 'WW1: the Western Front', 'Henry VIII & his ministers', 'The Cold War 1941–91', 'Weimar & Nazi Germany', 'Dates & timelines', 'Answer templates'],
+    rs: ['Christianity: beliefs', 'Christianity: practices', 'Sources of wisdom', 'Forms of expression', 'Islam: beliefs', 'Islam: practices', "St Mark's Gospel", 'Key quotes'],
+    french: ['Vocab packs by theme', 'Tenses made simple', 'Listening practice', 'Reading practice', 'Speaking prep', 'Writing frames']
+  };
+  MU.subj = (id) => MU.SUBJECTS.find(s => s.id === id);
+  MU.world = (id) => CONTENT[id];
+  MU.allTopics = () => {
+    const out = [];
+    for (const s of MU.SUBJECTS) { const w = MU.world(s.id); if (!w) continue;
+      for (const r of w.regions) r.topics.forEach((t, i) => { if (!t.soon) out.push({ sid: s.id, rid: r.id, idx: i, t }); }); }
+    return out;
+  };
+  MU.findTopic = (tid) => MU.allTopics().find(x => x.t.id === tid);
+
+  /* ---------- locker items (character parts) ---------- */
+  MU.ITEMS = [
+    { id: 'suit-obsidian', slot: 'suit', name: 'Obsidian', price: 0, col: '#23263a' },
+    { id: 'suit-cobalt', slot: 'suit', name: 'Cobalt', price: 0, col: '#2c4fd8' },
+    { id: 'suit-crimson', slot: 'suit', name: 'Crimson', price: 120, col: '#b3243a' },
+    { id: 'suit-emerald', slot: 'suit', name: 'Emerald', price: 120, col: '#12865e' },
+    { id: 'suit-ivory', slot: 'suit', name: 'Ivory', price: 180, col: '#d8d2c4' },
+    { id: 'suit-violet', slot: 'suit', name: 'Royal Violet', price: 180, col: '#5a2fb8' },
+    { id: 'suit-gold', slot: 'suit', name: 'Legend Gold', price: 600, col: '#c4952c' },
+    { id: 'suit-nebula', slot: 'suit', name: 'Nebula', season: 10, col: '#3b1d7a', fx: 'nebula' },
+    { id: 'trim-gold', slot: 'trim', name: 'Gold', price: 0, col: '#e7c36d' },
+    { id: 'trim-cyan', slot: 'trim', name: 'Cyan', price: 80, col: '#5fe0ff' },
+    { id: 'trim-magenta', slot: 'trim', name: 'Magenta', price: 80, col: '#ff4fd8' },
+    { id: 'trim-ember', slot: 'trim', name: 'Ember', price: 80, col: '#ff7a2f' },
+    { id: 'trim-lime', slot: 'trim', name: 'Lime', price: 80, col: '#a6f04a' },
+    { id: 'trim-white', slot: 'trim', name: 'Starlight', price: 120, col: '#f4f6ff' },
+    { id: 'helm-std', slot: 'helm', name: 'Standard', price: 0 },
+    { id: 'helm-crest', slot: 'helm', name: 'Crested', price: 150 },
+    { id: 'helm-horns', slot: 'helm', name: 'Horned', price: 220 },
+    { id: 'helm-halo', slot: 'helm', name: 'Halo', season: 15 },
+    { id: 'helm-crown', slot: 'helm', name: 'Crown', price: 700 },
+    { id: 'back-none', slot: 'back', name: 'None', price: 0 },
+    { id: 'back-cape', slot: 'back', name: 'Cape', price: 160 },
+    { id: 'back-jet', slot: 'back', name: 'Jetpack', price: 260 },
+    { id: 'back-wings', slot: 'back', name: 'Energy wings', season: 25 },
+    { id: 'aura-none', slot: 'aura', name: 'None', price: 0 },
+    { id: 'aura-ember', slot: 'aura', name: 'Ember', price: 180, col: '#ff6a3d' },
+    { id: 'aura-frost', slot: 'aura', name: 'Frost', price: 180, col: '#7dd3fc' },
+    { id: 'aura-volt', slot: 'aura', name: 'Volt', price: 240, col: '#facc15' },
+    { id: 'aura-prism', slot: 'aura', name: 'Prism', season: 35, col: '#f048c8' },
+    { id: 'bg-deep', slot: 'bg', name: 'Deep space', price: 0, grad: 'radial-gradient(circle at 50% 30%, #1d2350, #07070d 70%)' },
+    { id: 'bg-aurora', slot: 'bg', name: 'Aurora', season: 5, grad: 'radial-gradient(circle at 50% 30%, #0e6b63, #1b1350 55%, #07070d)' },
+    { id: 'bg-sunset', slot: 'bg', name: 'Solar flare', price: 150, grad: 'radial-gradient(circle at 50% 30%, #b2492b, #3b1030 55%, #07070d)' },
+    { id: 'bg-deco', slot: 'bg', name: 'Gilded', price: 250, grad: 'repeating-conic-gradient(from 0deg at 50% 100%, #1a1527 0 6deg, #241c33 6deg 12deg)' },
+    { id: 'bg-champion', slot: 'bg', name: 'Champion', season: 40, grad: 'radial-gradient(circle at 50% 30%, #8a6420, #2a1d08 60%, #07070d)' }
+  ];
+  MU.item = (id) => MU.ITEMS.find(i => i.id === id);
+  const DEFAULT_EQ = { suit: 'suit-cobalt', trim: 'trim-gold', helm: 'helm-std', back: 'back-none', aura: 'aura-none', bg: 'bg-deep' };
+  const DEFAULT_OWNED = ['suit-obsidian', 'suit-cobalt', 'trim-gold', 'helm-std', 'back-none', 'aura-none', 'bg-deep'];
+
+  /* ---------- season + ranks ---------- */
+  MU.XP_PER_TIER = 150; MU.MAX_TIER = 60;
+  MU.tierOf = (xp) => Math.min(MU.MAX_TIER, Math.floor(xp / MU.XP_PER_TIER));
+  MU.tierReward = (n) => { const it = MU.ITEMS.find(i => i.season === n); return it ? { item: it.id } : { coins: n % 10 === 0 ? 100 : 20 }; };
+  MU.RANKS = [['Bronze', 0], ['Silver', 600], ['Gold', 1800], ['Diamond', 4000], ['Champion', 8000]];
+  MU.rankOf = (x) => { let r = MU.RANKS[0]; for (const k of MU.RANKS) if (x >= k[1]) r = k; return r; };
+
+  /* ---------- save data ---------- */
+  const KEY = 'mu-save-v1';
+  MU.fresh = () => ({ v: 1, name: 'Mario', coins: 50, xp: 0, sxp: {}, streak: 0, bestStreak: 0, last: null, shields: 0,
+    owned: DEFAULT_OWNED.slice(), eq: Object.assign({}, DEFAULT_EQ), missions: {}, bosses: {}, deck: {}, ghosts: {}, claimed: 0,
+    settings: { sound: true }, stats: { answered: 0, correct: 0, missions: 0 }, timer: null, started: MU.today() });
+  MU.load = () => {
+    let S; try { S = Object.assign(MU.fresh(), JSON.parse(localStorage.getItem(KEY) || 'null') || {}); } catch (e) { S = MU.fresh(); }
+    // Upgrade older saves to the new character parts (keeps coins and progress)
+    if (!S.eq || !S.eq.trim) { S.eq = Object.assign({}, DEFAULT_EQ); S.owned = DEFAULT_OWNED.slice(); }
+    for (const id of DEFAULT_OWNED) if (!S.owned.includes(id)) S.owned.push(id);
+    // Season items already earned stay unlocked
+    for (let t = 1; t <= MU.tierOf(S.xp); t++) { const r = MU.tierReward(t); if (r.item && !S.owned.includes(r.item)) S.owned.push(r.item); }
+    return S;
+  };
+  MU.S = MU.load();
+  MU.save = () => { try { localStorage.setItem(KEY, JSON.stringify(MU.S)); } catch (e) { } };
+
+  /* ---------- sound ---------- */
+  let actx = null;
+  const beep = (freqs, dur = 0.09, type = 'sine', vol = 0.1) => {
+    if (!MU.S.settings.sound) return;
+    try { actx = actx || new (window.AudioContext || window.webkitAudioContext)(); let t = actx.currentTime;
+      for (const f of freqs) { const o = actx.createOscillator(), g = actx.createGain(); o.type = type; o.frequency.value = f;
+        g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur); o.connect(g).connect(actx.destination); o.start(t); o.stop(t + dur); t += dur * 0.8; } } catch (e) { }
+  };
+  MU.SFX = { right: () => beep([660, 990], 0.1, 'triangle'), wrong: () => beep([200, 150], 0.14, 'sawtooth', 0.05),
+    coin: () => beep([988, 1319], 0.07, 'triangle', 0.06), win: () => beep([523, 659, 784, 1047], 0.12, 'triangle'), tap: () => beep([480], 0.03, 'sine', 0.04) };
+
+  /* ---------- read aloud ---------- */
+  MU.speak = (text) => {
+    try { if (!('speechSynthesis' in window)) return MU.toast('Read-aloud is not available here');
+      speechSynthesis.cancel();
+      const t = String(text).replace(/−/g, ' minus ').replace(/×/g, ' times ').replace(/÷/g, ' divided by ').replace(/²/g, ' squared ');
+      const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { }
+  };
+
+  // French read-aloud (Lumière): uses a French voice on the device, works offline where the device has one.
+  MU.frVoice = () => { try { const vs = speechSynthesis.getVoices(); return vs.find(v => /^fr[-_]FR/i.test(v.lang)) || vs.find(v => /^fr/i.test(v.lang)) || null; } catch (e) { return null; } };
+  MU.speakFr = (text, slow) => {
+    try { if (!('speechSynthesis' in window)) { MU.toast('No audio on this device — tap "Show the words" instead'); return false; }
+      speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text)); u.lang = 'fr-FR'; const v = MU.frVoice();
+      if (v) u.voice = v; else if (speechSynthesis.getVoices().length) MU.toast('No French voice found — add one in Settings › Accessibility › Spoken Content');
+      u.rate = slow ? 0.6 : 0.88; speechSynthesis.speak(u); return true; } catch (e) { return false; }
+  };
+  try { if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => { }); } } catch (e) { }
+  // Typed French answers: accents are taught, not punished (window.FRQ.check does the comparing).
+  MU.checkFr = (input, q) => (window.FRQ ? window.FRQ.check(input, q.accept || [q.answer]) : { ok: String(input).trim().toLowerCase() === String(q.answer).toLowerCase() });
+
+  /* ---------- toasts + celebration ---------- */
+  MU.toast = (msg) => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.getElementById('toasts').appendChild(d); setTimeout(() => d.remove(), 2700); };
+  MU.celebrate = () => {
+    const cols = ['#e7c36d', '#f3dca2', '#5fd4c8', '#ffffff'];
+    for (let i = 0; i < 36; i++) { const c = document.createElement('div'); c.className = 'spark';
+      c.style.left = Math.random() * 100 + 'vw'; c.style.background = MU.pick(cols); c.style.animationDelay = Math.random() * 0.5 + 's';
+      document.body.appendChild(c); setTimeout(() => c.remove(), 2600); }
+  };
+
+  /* ---------- rewards ---------- */
+  MU.addCoins = (n) => { MU.S.coins += n; };
+  MU.addXP = (n, sid) => {
+    const S = MU.S; const before = MU.tierOf(S.xp); S.xp += n; if (sid) S.sxp[sid] = (S.sxp[sid] || 0) + n;
+    for (let t = before + 1; t <= MU.tierOf(S.xp); t++) { const r = MU.tierReward(t);
+      if (r.item) { if (!S.owned.includes(r.item)) S.owned.push(r.item); setTimeout(() => MU.toast(`Season tier ${t} — unlocked ${MU.item(r.item).name}`), 600); }
+      else { S.coins += r.coins; setTimeout(() => MU.toast(`Season tier ${t} — +${r.coins} credits`), 600); }
+      S.claimed = t; }
+  };
+
+  /* ---------- streak ---------- */
+  MU.touchStreak = () => {
+    const S = MU.S, t = MU.today(); if (S.last === t) return;
+    if (!S.last) S.streak = 1;
+    else { const gap = MU.daysBetween(S.last, t);
+      if (gap === 1) S.streak += 1;
+      else if (gap > 1 && S.shields >= gap - 1) { S.shields -= (gap - 1); S.streak += 1; setTimeout(() => MU.toast('Streak shield used — streak saved'), 800); }
+      else S.streak = 1; }
+    S.last = t; S.bestStreak = Math.max(S.bestStreak, S.streak);
+    if (S.streak % 7 === 0 && S.shields < 3) { S.shields += 1; setTimeout(() => MU.toast('7-day streak — you earned a streak shield'), 1400); }
+  };
+
+  /* ---------- review deck (spaced repetition) ---------- */
+  const GAPS = [1, 1, 3, 7, 14, 30];
+  MU.record = (q, ok) => {
+    const S = MU.S, k = q.tid + ':' + q.gid; const c = S.deck[k] || { box: 0, r: 0, w: 0, due: MU.today() };
+    if (ok) { c.box = Math.min(5, c.box + 1); c.r++; } else { c.box = 0; c.w++; }
+    c.due = MU.addDays(MU.today(), GAPS[c.box]); S.deck[k] = c; S.stats.answered++; if (ok) S.stats.correct++;
+  };
+  MU.dueKeys = () => Object.keys(MU.S.deck).filter(k => MU.S.deck[k].due <= MU.today()).sort((a, b) => MU.S.deck[a].box - MU.S.deck[b].box);
+
+  /* ---------- questions ---------- */
+  MU.makeQ = (tid, gid) => {
+    const ft = MU.findTopic(tid); if (!ft) return null; const g = ft.t.gens.find(x => x.id === gid); if (!g) return null;
+    const q = g.make();
+    return Object.assign({}, q, { tid, gid, sid: ft.sid, level: g.level, topic: ft.t.title, options: q.options ? MU.shuffle(Array.from(new Set(q.options))) : null });
+  };
+  MU.buildSet = (tids, n, levels) => {
+    const pool = [];
+    for (const tid of tids) { const ft = MU.findTopic(tid); if (!ft) continue; for (const g of ft.t.gens) if (!levels || levels.includes(g.level)) pool.push([tid, g.id]); }
+    const out = []; let bag = [];
+    while (out.length < n && pool.length) { if (!bag.length) bag = MU.shuffle(pool); const [tid, gid] = bag.pop(); out.push(MU.makeQ(tid, gid)); }
+    return out;
+  };
+  // A set drawn only from chosen question types (used for the quiz after each video)
+  MU.buildSetFrom = (tid, gids, n) => { const out = []; let bag = []; while (out.length < n) { if (!bag.length) bag = MU.shuffle(gids); const q = MU.makeQ(tid, bag.pop()); if (q) out.push(q); else if (!gids.length) break; } return out; };
+  MU.buildLadder = (tid, levels) => levels.map(l => MU.buildSet([tid], 1, [l])[0]).filter(Boolean);
+  MU.checkNum = (input, answer) => { const v = Number(String(input).replace(/−/g, '-').replace(/,/g, '').trim());
+    return input !== '' && input !== '-' && input !== '−' && Number.isFinite(v) && Math.abs(v - answer) < 1e-9; };
+
+  /* ---------- progress ---------- */
+  MU.topicDone = (tid) => !!(MU.S.missions[tid] && MU.S.missions[tid].done);
+  MU.regionTopics = (sid, rid) => MU.world(sid).regions.find(r => r.id === rid).topics;
+  MU.unlocked = (sid, rid, idx) => { const ts = MU.regionTopics(sid, rid); if (ts[idx].soon) return false;
+    return MU.S.testUnlock || idx === 0 || MU.topicDone(ts[idx - 1].id); };
+  MU.nextMission = (sid = 'maths') => {
+    const w = MU.world(sid); if (!w) return null;
+    for (const r of w.regions) { if (!r.built) continue;
+      for (let i = 0; i < r.topics.length; i++) { const t = r.topics[i]; if (!t.soon && !MU.topicDone(t.id)) return { sid, rid: r.id, idx: i, t }; }
+      if (r.topics.every(t => !t.soon) && !MU.S.bosses[r.id]) return { sid, rid: r.id, boss: true, r }; }
+    return null;
+  };
+  MU.regionById = (rid) => { for (const s of MU.SUBJECTS) { const w = MU.world(s.id); if (!w) continue; const r = w.regions.find(x => x.id === rid); if (r) return { sid: s.id, r }; } return null; };
+  MU.doneIn = (sid) => MU.allTopics().filter(x => x.sid === sid && MU.topicDone(x.t.id)).map(x => x.t.id);
+  MU.learnFor = (tid) => (window.MU_LEARN || {})[tid] || null;
+  MU.doneTopicIds = () => MU.allTopics().filter(x => MU.topicDone(x.t.id)).map(x => x.t.id);
+  // Progress is measured against the exam board specification, not just missions
+  MU.pathStats = (sid) => {
+    const w = MU.world(sid); let total = 0, done = 0, top = '—';
+    const specAll = w.spec || [], got = new Set();
+    for (const r of w.regions) for (const t of r.topics) { total++;
+      if (!t.soon && MU.topicDone(t.id)) { done++; top = t.grade; (t.spec || []).forEach(c => got.add(c)); } }
+    const specTotal = specAll.length || total;
+    // Worlds marked strictSpec count only the points in their spec list (e.g. RS: the optional Catholic 1A regions are extra)
+    const n = w.strictSpec ? Array.from(got).filter(c => specAll.includes(c)).length : got.size;
+    return { total, done, top, spec: n, specTotal, pct: Math.round(100 * n / specTotal) };
+  };
+  MU.regionStats = (r) => { const n = r.topics.length, d = r.topics.filter(t => !t.soon && MU.topicDone(t.id)).length; return { n, d }; };
+})();
+
+/* v9: code blocks (Computer Science) */
+pre.code { margin: 0; padding: 14px 16px; background: #05060c; border: 1px solid var(--line); border-left: 3px solid var(--teal); border-radius: 10px;
+  font-family: "SF Mono", "Menlo", "Consolas", "Courier New", monospace; font-size: 14.5px; line-height: 1.55; color: #dfe9ff; white-space: pre; overflow-x: auto; -webkit-overflow-scrolling: touch; tab-size: 4; }
+.keycard .line.mono, .learn .mono { font-family: "SF Mono", "Menlo", "Consolas", monospace; font-size: 14px; }
+
+/* v11: Wordspire (English Language) — extracts, model answers, writing studio */
+.extract { margin: 4px 0 2px; padding: 12px 14px 12px 10px; background: #0a0910; border: 1px solid var(--line2); border-left: 3px solid var(--gold); border-radius: 10px;
+  font-family: var(--serif); font-size: 16.5px; line-height: 1.55; color: #efe9dc; user-select: text; -webkit-user-select: text; }
+.extract .xt { font-family: var(--display); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px 6px; }
+.extract .xl { display: flex; gap: 10px; margin-bottom: 4px; }
+.extract .xl i { font-style: normal; flex: none; width: 20px; text-align: right; color: var(--dim); font-family: var(--body); font-size: 11.5px; padding-top: 4px; font-variant-numeric: tabular-nums; }
+.model .mtext { white-space: pre-line; }
+.model .mtext, .mtext { font-family: var(--serif); font-size: 16.5px; line-height: 1.6; margin: 10px 0; user-select: text; -webkit-user-select: text; }
+.model { border-left: 3px solid var(--teal); }
+.wprompt { font-family: var(--serif); font-size: 18px; line-height: 1.5; margin: 10px 0 6px; }
+.wlab { display: block; font-size: 14px; color: var(--gold2); } .wlab textarea { margin-top: 6px; font-size: 15px; }
+.wtext { min-height: 58vh; font-family: var(--serif); font-size: 17px; line-height: 1.65; resize: vertical; }
+details.panel summary { cursor: pointer; font-weight: 700; } details.panel[open] summary { margin-bottom: 8px; }
+.check { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 12px 14px; background: rgba(13,14,25,.8); border: 1px solid var(--line2); color: var(--text); font: inherit; font-size: 15px; cursor: pointer; }
+.check .box { flex: none; width: 22px; height: 22px; border: 1px solid var(--gold); display: flex; align-items: center; justify-content: center; color: var(--ink); }
+.check.on { border-color: var(--teal); background: rgba(95,212,200,.08); } .check.on .box { background: var(--teal); border-color: var(--teal); }
+.check b { color: var(--gold); font-variant-numeric: tabular-nums; }
+.whist { padding: 6px 0; border-bottom: 1px solid var(--line2); } .whist:last-child { border-bottom: 0; }
+
+/* ---------- Lumière (French): typed answers, accent keys, audio ---------- */
+.txtin { width: 100%; min-height: 58px; padding: 12px 14px; font-family: var(--serif); font-size: 21px; color: var(--text); background: rgba(7,7,13,.85); border: 1px solid var(--line); clip-path: var(--cut-sm); outline: none; }
+.txtin:focus { border-color: var(--gold); }
+.ansbox.txt { font-family: var(--serif); font-size: 21px; letter-spacing: 0; font-weight: 600; padding: 10px 14px; text-align: center; }
+.accbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.acc { min-width: 40px; height: 40px; font-family: var(--serif); font-size: 19px; color: var(--gold); background: rgba(13,14,25,.88); border: 1px solid var(--line2); border-radius: 8px; }
+.acc:active { background: rgba(231,195,109,.18); }
+.saybar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.saybar .btn { width: auto; }
+.saybar .peek { font-family: var(--serif); font-size: 19px; color: var(--gold); }
+.diff { font-family: var(--serif); font-size: 18px; line-height: 1.6; margin: 6px 0 2px; }
+.diff .wy { color: var(--ok); } .diff .wa { color: var(--gold); text-decoration: underline dotted; } .diff .wn { color: var(--bad); text-decoration: underline; }
+.pts { margin: 4px 0 6px 18px; padding: 0; } .pts li { margin: 3px 0; }
+.wtext.selfin { min-height: 120px; }
+[lang="fr"].mtext { font-family: var(--serif); }
+.qtext.fr { white-space: pre-line; }
+
+<!DOCTYPE html>
+<html lang="en-GB">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#0b0820">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Mario's Universe">
+  <title>Mario's Universe</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="cs.css">
+</head>
+<body>
+  <canvas id="bgfx" aria-hidden="true"></canvas>
+  <div id="app"></div>
+  <div id="toasts" aria-live="polite"></div>
+  <script src="fx.js"></script>
+  <script src="content/maths.js"></script>
+  <script src="content/maths_r2.js"></script>
+  <script src="content/maths_r3.js"></script>
+  <script src="content/qlib.js"></script>
+  <script src="content/maths_r4.js"></script>
+  <script src="content/maths_r5.js"></script>
+  <script src="content/maths_r6.js"></script>
+  <script src="content/maths_r7.js"></script>
+  <script src="content/maths_r8.js"></script>
+  <script src="content/maths_r8b.js"></script>
+  <script src="content/cs.js"></script>
+  <script src="content/cs_r1.js"></script>
+  <script src="content/cs_r3.js"></script>
+  <script src="content/cs_r4.js"></script>
+  <script src="content/cs_r5.js"></script>
+  <script src="content/cs_r7.js"></script>
+  <script src="content/cs_r8.js"></script>
+  <script src="content/cs_r9.js"></script>
+  <script src="content/learn_a.js"></script>
+  <script src="content/learn_b.js"></script>
+  <script src="content/learn_c.js"></script>
+  <script src="content/learn_d.js"></script>
+  <script src="content/sci.js"></script>
+  <script src="content/sci_b1.js"></script>
+  <script src="content/sci_b2.js"></script>
+  <script src="content/sci_b3.js"></script>
+  <script src="content/sci_c1.js"></script>
+  <script src="content/sci_c2.js"></script>
+  <script src="content/sci_p1.js"></script>
+  <script src="content/sci_p2.js"></script>
+  <script src="content/sci_x.js"></script>
+  <script src="content/eng.js"></script>
+  <script src="content/eng_r1.js"></script>
+  <script src="content/eng_r3.js"></script>
+  <script src="content/eng_r5.js"></script>
+  <script src="content/eng_r7.js"></script>
+  <script src="content/eng_r8.js"></script>
+  <script src="content/eng_r11.js"></script>
+  <script src="content/eng_r12.js"></script>
+  <script src="content/fr_vocab.js"></script>
+  <script src="content/fr.js"></script>
+  <script src="content/fr_r1.js"></script>
+  <script src="content/fr_r2.js"></script>
+  <script src="content/fr_r3.js"></script>
+  <script src="content/fr_r4.js"></script>
+  <script src="content/fr_r5.js"></script>
+  <script src="content/fr_r8.js"></script>
+  <script src="content/fr_r9.js"></script>
+  <script src="content/fr_r10.js"></script>
+  <script src="content/fr_r11.js"></script>
+  <script src="content/fr_r12.js"></script>
+  <script src="content/rs_sources.js"></script>
+  <script src="content/rs.js"></script>
+  <script src="content/rs_skills.js"></script>
+  <script src="content/rs_c1.js"></script>
+  <script src="content/rs_c2.js"></script>
+  <script src="content/rs_islam.js"></script>
+  <script src="content/rs_mark.js"></script>
+  <script src="content/rs_vault.js"></script>
+  <script src="content/rs_cath.js"></script>
+  <script src="content/rs_mocks.js"></script>
+  <script src="core.js"></script>
+  <script src="art.js"></script>
+  <script src="screens.js"></script>
+  <script src="main.js"></script>
+</body>
+</html>
+
+/* Mario's Universe — main: flows, actions, rendering, start-up. */
+(() => {
+  'use strict';
+  const MU = window.MU, UI = MU.UI;
+  const $app = document.getElementById('app');
+  const S = () => MU.S;
+  let tickHandle = null;
+  const restartTick = (ms) => { clearInterval(tickHandle); tickHandle = ms ? setInterval(tick, ms) : (S().timer ? setInterval(tick, 1000) : null); };
+
+  /* ---------- quiz engine ---------- */
+  const autoSay = (q) => { if (q && q.say && MU.speakFr) setTimeout(() => MU.speakFr(q.say), 250); };
+  const startQuiz = (o) => { UI.quiz = Object.assign({ i: 0, input: '', picked: null, revealed: false, score: 0, results: [] }, o); UI.view = 'quiz'; render(); window.scrollTo(0, 0); autoSay(UI.quiz.qs[0]); };
+  const reveal = (ok) => { const Q = UI.quiz, q = Q.qs[Q.i]; Q.revealed = true; Q.lastOk = ok; if (ok) Q.score++;
+    Q.results.push({ ok, q }); MU.record(q, ok); ok ? MU.SFX.right() : MU.SFX.wrong(); MU.save(); render();
+    if (!ok) { const el = document.querySelector('.qtext'); if (el) el.classList.add('shake'); } };
+  const finishQuiz = () => { const Q = UI.quiz, xp = Q.results.length * 2 + Q.score * 5; MU.addXP(xp, Q.sid || 'maths'); MU.save();
+    const cb = Q.onDone; UI.quiz = null; cb && cb(Q.score, Q.results.length, xp, Q.results); };
+  const summary = (o) => { UI.view = 'summary'; UI.summary = o; render(); window.scrollTo(0, 0); if (o.big) { MU.celebrate(); MU.SFX.win(); } else MU.SFX.coin(); };
+
+  /* ---------- daily briefing ---------- */
+  const startDaily = () => {
+    const due = MU.dueKeys().slice(0, 10).map(k => { const [t, g] = k.split(':'); return MU.makeQ(t, g); }).filter(Boolean);
+    let pool = MU.doneTopicIds(); if (!pool.length) pool = ['pv'];
+    const qs = MU.shuffle(due.concat(MU.buildSet(pool, 10 - due.length, [1, 2]))).slice(0, 10);
+    startQuiz({ title: 'Daily briefing', qs, onDone: (score, n, xp) => {
+      MU.touchStreak(); S().daily = MU.today(); let coins = 10 + score * 3, note = '';
+      if (Math.random() < 0.25) { const bonus = MU.ri(25, 75); coins += bonus; note = `<b class="gold">Supply drop:</b> +${bonus} bonus credits.`; }
+      MU.addCoins(coins); MU.save(); const nm = MU.nextMission();
+      summary({ ic: 'flame', kicker: 'Briefing complete', title: `${score} / ${n}`, sub: `${S().streak}-day streak secured.`, big: score >= 8,
+        stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [S().streak, 'Streak']], note,
+        next: nm ? (nm.boss ? 'bossIntro' : 'topic') : 'home', nextData: nm ? (nm.boss ? `data-r="${nm.rid}"` : `data-id="${nm.t.id}"`) : '',
+        nextLabel: nm ? (nm.boss ? 'Next: Guardian' : `Next: ${nm.t.title}`) : 'Home', alt: ['home', 'Back to base'] }); } });
+  };
+  const startReview = () => { const qs = MU.dueKeys().slice(0, 10).map(k => { const [t, g] = k.split(':'); return MU.makeQ(t, g); }).filter(Boolean);
+    if (!qs.length) return MU.toast('Nothing due right now');
+    startQuiz({ title: 'Review', qs: MU.shuffle(qs), onDone: (score, n, xp) => { MU.addCoins(score * 2); MU.save();
+      summary({ ic: 'review', kicker: 'Review complete', title: `${score} / ${n}`, sub: 'Wrong answers return tomorrow. Right ones return later.', stats: [[`+${score * 2}`, 'Credits'], [`+${xp}`, 'XP'], [MU.dueKeys().length, 'Still due']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }); };
+
+  /* ---------- missions ---------- */
+  // Flow: warm-up → (video → quiz on that video) for every video → key cards → flashcards → exam questions
+  const STEP = { learn: 'Learn', warm: 'Warm-up', video: 'Video', vq: 'Video quiz', cards: 'Key cards', flash: 'Flashcards', exam: 'Exam questions' };
+  const topicVideos = (t) => (t.videos && t.videos.length) ? t.videos : (t.video ? [t.video] : []);
+  MU.STEPS = ['warm', 'cards', 'flash', 'exam'];
+  const startMission = (tid) => { const t = MU.findTopic(tid).t, vids = topicVideos(t), steps = ['warm'];
+    if (MU.learnFor(tid)) steps.push('learn');
+    vids.forEach((v, i) => steps.push('video:' + i, 'vq:' + i)); if (!vids.length) steps.push('vq:-1'); steps.push('cards', 'flash', 'exam');
+    UI.mission = { tid, step: 0, steps, warm: 0, exam: 0, examOf: 0 }; MU.STEPS = steps; runStep(); };
+  const runStep = () => { const M = UI.mission, ft = MU.findTopic(M.tid), t = ft.t, [step, arg] = M.steps[M.step].split(':'), vids = topicVideos(t);
+    const title = `${t.title} · ${STEP[step]}`;
+    if (step === 'warm') startQuiz({ title, mission: true, sid: ft.sid, note: 'No pressure — this just shows what you already know.', qs: MU.buildSet([t.id], 3, [1]), onDone: (s) => { M.warm = s; missionNext(); } });
+    else if (step === 'learn') { UI.learn = { tid: t.id, mission: true }; UI.view = 'learn'; render(); }
+    else if (step === 'video') { UI.vidIdx = +arg; UI.view = 'video'; render(); }
+    else if (step === 'vq') { const v = vids[+arg], ids = v && v.gens ? v.gens : null, n = vids.length > 3 ? 2 : 3;
+      const qs = ids ? MU.buildSetFrom(t.id, ids, n) : MU.buildSet([t.id], n, [1, 2]);
+      startQuiz({ title: v ? `Quiz · ${v.title}` : title, mission: true, sid: ft.sid, swappable: true, note: v ? 'Straight after the video — lock it in.' : '', qs, onDone: () => missionNext() }); }
+    else if (step === 'exam') startQuiz({ title, mission: true, sid: ft.sid, showMarks: true, qs: MU.buildLadder(t.id, [1, 2, 2, 3, 3, 3]), onDone: (s, n) => { M.exam = s; M.examOf = n; missionNext(); } });
+    else if (step === 'cards') { UI.cards = { tid: t.id, i: 0, mission: true }; UI.view = 'cards'; render(); }
+    else if (step === 'flash') startFlash(t.id, true);
+    window.scrollTo(0, 0); };
+  const missionNext = () => { const M = UI.mission; if (!M) return; M.step++; if (M.step >= M.steps.length) return missionDone(); runStep(); };
+  const missionDone = () => { const M = UI.mission, ft = MU.findTopic(M.tid), first = !MU.topicDone(M.tid), prev = S().missions[M.tid] || {};
+    S().missions[M.tid] = { done: true, best: Math.max(prev.best || 0, M.exam), of: M.examOf, date: MU.today() };
+    const coins = (first ? 60 : 20) + M.exam * 5, xp = first ? 120 : 40; MU.addCoins(coins); MU.addXP(xp, ft.sid); S().stats.missions++;
+    for (const g of ft.t.gens) { const k = M.tid + ':' + g.id; if (!S().deck[k]) S().deck[k] = { box: 1, r: 0, w: 0, due: MU.addDays(MU.today(), 1) }; }
+    MU.touchStreak(); MU.save(); UI.mission = null; const nm = MU.nextMission(), ps = MU.pathStats(ft.sid);
+    summary({ ic: 'trophy', kicker: 'Mission cleared', title: ft.t.title, sub: `Exam questions ${M.exam} / ${M.examOf}`, big: true,
+      stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [`${ps.spec}/${ps.specTotal}`, 'Spec points']],
+      note: 'Take a five-minute break before the next mission — your brain consolidates while you rest.', next: 'breakRoom', nextLabel: 'Take a break',
+      alt: nm ? [nm.boss ? 'bossIntro' : 'topic', nm.boss ? 'Next: Guardian' : `Next: ${nm.t.title}`, nm.boss ? `data-r="${nm.rid}"` : `data-id="${nm.t.id}"`] : ['home', 'Home'] }); };
+
+  /* ---------- flashcards ---------- */
+  const startFlash = (tid, mission) => { const t = MU.findTopic(tid).t; UI.flash = { tid, queue: MU.shuffle(t.flash.map((_, i) => i)), on: false, got: 0, total: t.flash.length, mission }; UI.view = 'flash'; render(); };
+
+  /* ---------- time trial ---------- */
+  const startSpeed = (tid, mission) => { UI.speed = { tid, end: Date.now() + 60000, score: 0, q: MU.buildSet([tid], 1, [1, 2])[0], input: '', mission }; UI.view = 'speed'; render(); restartTick(250); autoSay(UI.speed.q); };
+  const speedAnswer = (ok) => { const P = UI.speed; MU.record(P.q, ok);
+    if (ok) { P.score++; MU.SFX.right(); P.flash = 'pop'; if (ok === 'accent') MU.toast(`Accents: ${P.q.answer}`); } else { MU.SFX.wrong(); P.flash = 'shake'; MU.toast(`Answer: ${P.q.type === 'num' ? MU.showNum(P.q.answer) : P.q.answer}`); }
+    P.q = MU.buildSet([P.tid], 1, [1, 2])[0]; P.input = ''; P.caret = null; P.peek = false; render(); focusTxt(); autoSay(P.q); };
+  const stopSpeed = () => { UI.speed = null; restartTick(); };
+  const speedEnd = () => { const P = UI.speed; stopSpeed(); const ghost = S().ghosts[P.tid] || 0, beat = P.score > ghost; if (beat) S().ghosts[P.tid] = P.score;
+    const coins = P.score * 2 + (beat ? 20 : 0), xp = P.score * 4 + 10; MU.addCoins(coins); MU.addXP(xp, MU.findTopic(P.tid).sid); MU.save();
+    if (P.mission) { MU.toast(beat ? `New record: ${P.score}` : `Time trial: ${P.score}`); return missionNext(); }
+    summary({ ic: 'bolt', kicker: beat ? 'New record' : 'Time trial', title: `${P.score} correct`, sub: beat ? 'You beat your record.' : `Your record is ${ghost}. Go again?`, big: beat,
+      stats: [[`+${coins}`, 'Credits'], [`+${xp}`, 'XP'], [Math.max(ghost, P.score), 'Record']], next: 'speed', nextData: `data-id="${P.tid}"`, nextLabel: 'Go again', alt: ['topic', 'Back to topic', `data-id="${P.tid}"`] }); };
+
+  /* ---------- guardian ---------- */
+  const startBoss = (rid) => { const R = MU.regionById(rid), r = R.r, sid = R.sid;
+    startQuiz({ title: 'Strike', qs: MU.buildSet(r.topics.map(t => t.id), 10, [2, 3]), showMarks: true, sid, boss: rid, onDone: (score) => {
+      const win = score >= 7, coins = win ? 200 : score * 5; MU.addCoins(coins);
+      if (win) { const first = !S().bosses[rid]; S().bosses[rid] = true; if (first) MU.addXP(250, sid); } MU.save();
+      summary(win ? { ic: 'trophy', kicker: 'Guardian defeated', title: `${score} / 10`, sub: 'Region cleared.', big: true, stats: [[`+${coins}`, 'Credits'], ['+250', 'XP'], [score, 'Strikes']], next: 'world', nextData: `data-s="${sid}"`, nextLabel: 'Back to the map' }
+        : { ic: 'shield', kicker: 'Guardian holds', title: `${score} / 10`, sub: 'Seven strikes needed. Every attempt makes you sharper.', stats: [[`+${coins}`, 'Credits'], [score, 'Strikes'], [7, 'Needed']], next: 'startBoss', nextData: `data-r="${rid}"`, nextLabel: 'Rematch', alt: ['world', 'Train first', `data-s="${sid}"`] }); } }); };
+
+  /* ---------- focus timer + break room ---------- */
+  const startTimer = () => { S().timer = { end: Date.now() + 25 * 60000 }; MU.save(); MU.toast('Focus session — 25 minutes. Phone face down.'); restartTick(1000); render(); };
+  const openBreak = () => { UI.brk = { end: Date.now() + 5 * 60000, over: false, mode: null }; UI.view = 'break'; restartTick(250); render(); window.scrollTo(0, 0); };
+  function tick() {
+    const left = (end) => Math.max(0, Math.ceil((end - Date.now()) / 1000)); const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
+    if (UI.speed) { const l = left(UI.speed.end); set('spT', l); if (l <= 0) speedEnd(); }
+    if (UI.brk && UI.brk.end) { const l = left(UI.brk.end); set('brkT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.brk.over) { UI.brk.over = true; endGame(true); render(); MU.toast('Break over — back to it'); } }
+    if (UI.game) { const l = left(UI.game.end); set('gT', l); if (l <= 0) endGame(); }
+    if (UI.view === 'write' && UI.write && UI.write.end) { const W = UI.write, l = left(W.end); set('wT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
+      if (W.stage === 'write' && l <= (W.sid === 'french' ? 120 : W.sid === 'rs' ? 180 : 300) && !W.warned) { W.warned = true; MU.toast(W.sid === 'french' ? '2 minutes left — check verb endings, accents and genders' : W.sid === 'rs' ? '3 minutes left — write your justified conclusion now' : '5 minutes left — stop and check your punctuation'); }
+      if (l <= 0 && !W.over) { W.over = true; MU.SFX.win(); MU.toast(W.stage === 'plan' ? 'Planning time is up — start writing' : 'Time! Finish your sentence, then mark it'); } }
+    if (UI.view === 'rsmock' && UI.rsmock && UI.rsmock.end) { const l = left(UI.rsmock.end); set('wT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.rsmock.over) { UI.rsmock.over = true; MU.SFX.win(); MU.toast('Time! Finish this part, then mark it'); } }
+    if (S().timer) { const l = left(S().timer.end); set('tmr', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
+      if (l <= 0) { S().timer = null; MU.save(); MU.SFX.win(); MU.toast('Focus session complete — take a break'); MU.addXP(30, 'maths'); openBreak(); } }
+  }
+  let breathTimer = null;
+  const runBreath = () => { clearTimeout(breathTimer); let ph = 0, cyc = 0; const w = ['Breathe in', 'Hold', 'Breathe out', 'Hold'];
+    const step = () => { const b = document.getElementById('breath'), t = document.getElementById('bTxt'); if (!b || !t) return;
+      t.textContent = w[ph]; if (ph === 0) b.classList.add('in'); if (ph === 2) b.classList.remove('in'); ph = (ph + 1) % 4; if (ph === 0) cyc++;
+      if (cyc < 4) breathTimer = setTimeout(step, 4000); else t.textContent = 'Reset complete'; };
+    setTimeout(step, 60); };
+  // Signal lock: tap teal signals, avoid red diamonds; combo multiplies points
+  let spawnHandle = null;
+  const startGame = () => { UI.game = { end: Date.now() + 30000, score: 0, combo: 0 }; clearInterval(spawnHandle);
+    const spawn = () => { const g = document.getElementById('game'); if (!g || !UI.game) return; const bad = Math.random() < 0.25, life = Math.max(650, 1200 - (30000 - (UI.game.end - Date.now())) / 40);
+      const d = document.createElement('button'); d.className = 'target ' + (bad ? 'bad' : 'good'); d.dataset.a = bad ? 'gBad' : 'gGood';
+      d.style.left = MU.ri(6, Math.max(8, g.clientWidth - 66)) + 'px'; d.style.top = MU.ri(30, g.clientHeight - 66) + 'px'; g.appendChild(d);
+      setTimeout(() => { if (d.isConnected) { d.remove(); if (!bad && UI.game) { UI.game.combo = 0; const c = document.getElementById('gC'); if (c) c.textContent = ''; } } }, life); };
+    spawnHandle = setInterval(spawn, 480); };
+  const endGame = (silent) => { clearInterval(spawnHandle); if (!UI.game) return; const sc = UI.game.score; UI.game = null; const best = S().ghosts._signal || 0; if (sc > best) S().ghosts._signal = sc; MU.save();
+    if (!silent) { MU.toast(sc > best ? `New record: ${sc}` : `Score ${sc} · record ${Math.max(best, sc)}`); if (UI.brk) { UI.brk.mode = null; render(); } } };
+
+  /* ---------- writing studio: drafts save as you type ---------- */
+  let draftT = null;
+  const saveDraft = () => { const W = UI.write; if (!W || !W.id) return; S().wdraft = { id: W.id, sid: W.sid, stage: W.stage, plan: W.plan, text: W.text, end: W.end, start: W.start, tick: W.tick }; MU.save(); };
+  // Timed tasks with their own timings and checklists: French Paper 4 and Religious Studies 12-markers
+  const frTask = (W) => !W ? null : W.sid === 'french' ? (window.FR_TASKS || []).find(t => t.id === W.id) : W.sid === 'rs' ? (window.RS_TASKS || []).find(t => t.id === W.id) : null;
+  document.addEventListener('input', (e) => { if (e.target.id === 'txtin' || e.target.id === 'selfin') { const o = UI.view === 'quiz' ? UI.quiz : UI.view === 'speed' ? UI.speed : null; if (o) o.input = e.target.value; return; }
+    if (e.target.id === 'rmtext' && UI.rsmock) { UI.rsmock.text = e.target.value; return; }
+    const W = UI.write; if (!W || UI.view !== 'write') return;
+    if (e.target.id === 'wtext') { W.text = e.target.value; const c = document.getElementById('wWC'); if (c) c.textContent = MU.wordCount(W.text); }
+    else if (e.target.classList.contains('wplan')) W.plan[+e.target.dataset.k] = e.target.value; else return;
+    clearTimeout(draftT); draftT = setTimeout(saveDraft, 600); });
+
+  /* ---------- render ---------- */
+  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web', 'learn', 'write', 'rsmock'];
+  const render = MU.render = () => {
+    const v = UI.view; let html;
+    if (v === 'quiz') html = MU.quizScreen(); else if (v === 'summary') html = MU.summaryScreen(); else if (v === 'video') html = MU.videoScreen();
+    else if (v === 'cards') html = MU.cardsScreen(); else if (v === 'flash') html = MU.flashScreen(); else if (v === 'speed') html = MU.speedScreen();
+    else if (v === 'break') html = MU.breakScreen(); else if (v === 'world') html = MU.worldScreen(UI.world); else if (v === 'topic') html = MU.topicScreen(UI.topic);
+    else if (v === 'bossIntro') html = MU.bossIntroScreen(UI.region);
+    else if (v === 'learn') html = MU.learnScreen(); else if (v === 'write') html = MU.writeScreen(); else if (v === 'rsmock') html = MU.rsMockScreen(); else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
+    else html = ({ map: MU.mapScreen, review: MU.reviewScreen, locker: MU.lockerScreen, season: MU.seasonScreen, more: MU.moreScreen }[UI.tab] || MU.homeScreen)();
+    const focus = FOCUS.includes(v);
+    $app.className = focus ? 'focus' : '';
+    $app.innerHTML = (v === 'web' ? '' : MU.topbar()) + html + (focus ? '' : MU.nav());
+    if (v === 'web') { const f = $app.querySelector('.webframe'); if (f) f.addEventListener('load', () => { const l = $app.querySelector('.webload'); if (l) l.remove(); }); }
+    if (window.MU_FX) window.MU_FX.setBackground(!focus || v === 'summary' || v === 'bossIntro');
+    if (S().timer) tick();
+    if (UI.tab === 'season' && !v) { const el = document.getElementById('tnow'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
+  };
+  const focusTxt = () => { const el = document.getElementById('txtin'); if (el && !('ontouchstart' in window)) try { el.focus(); } catch (e) { } };
+  const go = (tab) => { UI.tab = tab; UI.view = null; window.scrollTo(0, 0); render(); };
+  const setView = (v, extra) => { Object.assign(UI, extra || {}); UI.view = v; window.scrollTo(0, 0); render(); };
+
+  /* ---------- actions ---------- */
+  const PARENT_HASH = '287939acd584f44a4a6aec3ea38dd2deb5b1afa83af803f379843dc0a0dfc7ad';
+  const sha256 = async (t) => { const b = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return Array.from(new Uint8Array(b)).map(x => x.toString(16).padStart(2, '0')).join(''); };
+  let resetArmed = false;
+  const typeKey = (obj, k) => { let s = obj.input || '', c = obj.caret == null ? s.length : Math.min(obj.caret, s.length);
+    if (k === 'del') { if (c > 0) { s = s.slice(0, c - 1) + s.slice(c); c--; } }
+    else if (k === '-') { if (s.startsWith('−')) { s = s.slice(1); c = Math.max(0, c - 1); } else { s = '−' + s; c++; } }
+    else if (k === '.') { if (!s.includes('.')) { const before = s.slice(0, c); const ins = (before === '' || before === '−') ? '0.' : '.'; s = before + ins + s.slice(c); c += ins.length; } }
+    else if (k === 'left') c = Math.max(0, c - 1);
+    else if (k === 'right') c = Math.min(s.length, c + 1);
+    else if (s.replace(/[−.]/g, '').length < 10) { if (c === 0 && s.startsWith('−')) c = 1; s = s.slice(0, c) + k + s.slice(c); c++; }
+    obj.input = s; obj.caret = c;
+    const box = document.getElementById('ansbox'); if (box) box.innerHTML = MU.ansInner(obj, true); if (k !== 'left' && k !== 'right') MU.SFX.tap(); };
+  const activeEntry = () => (UI.view === 'quiz' && UI.quiz && !UI.quiz.revealed) ? UI.quiz : (UI.view === 'speed' && UI.speed) ? UI.speed : null;
+  // Number pad: act on finger-down (no tap delay), and ignore the click that follows.
+  let padDown = 0;
+  // Accent keys keep the keyboard open (no focus change when tapped)
+  document.addEventListener('mousedown', (e) => { if (e.target.closest('.acc')) e.preventDefault(); });
+  document.addEventListener('pointerdown', (e) => {
+    const box = e.target.closest('#ansbox'); const o = activeEntry();
+    if (box && o) { const ch = e.target.closest('.ch'); let c = (o.input || '').length;
+      if (ch) { const r = ch.getBoundingClientRect(); c = +ch.dataset.i + (e.clientX > r.left + r.width / 2 ? 1 : 0); }
+      o.caret = c; box.innerHTML = MU.ansInner(o, true); return; }
+    const el = e.target.closest('.pad [data-a]'); if (!el || el.classList.contains('go')) return;
+    const fn = A[el.dataset.a]; if (!fn) return; e.preventDefault(); padDown = Date.now(); el.classList.add('hit'); setTimeout(() => el.classList.remove('hit'), 120); fn(el.dataset, el);
+  });
+  const A = MU.A = {
+    tab: (d) => go(d.t), home: () => go('home'), noop: () => { },
+    world: (d) => setView('world', { world: d.s || 'maths' }),
+    topic: (d) => setView('topic', { topic: d.id }),
+    soonPlanet: (d) => { const s = MU.subj(d.s), m = document.createElement('div'); m.className = 'modal'; m.dataset.a = 'closeModal';
+      m.innerHTML = `<div class="sheet" data-a="noop"><div class="row"><div style="width:90px">${MU.planet3d(s, true)}</div><div class="grow"><span class="tag">${MU.esc(s.board)}</span><h2 style="margin-top:6px">${MU.esc(s.planet)}</h2><p class="dim">${MU.esc(s.name)}</p></div></div>
+        <div class="label">In construction</div><p class="small">This world will follow the ${MU.esc(s.board.split(' ·')[0])} specification point by point, from grade 1 to grade 9. Planned sectors:</p>
+        <div class="soonlist">${(MU.PREVIEW[s.id] || []).map(x => `<span>${MU.esc(x)}</span>`).join('')}</div><div class="spacer"></div>${MU.btn('closeModal', 'Close', { cls: 'line' })}</div>`;
+      document.body.appendChild(m); },
+    closeModal: () => document.querySelectorAll('.modal').forEach(m => m.remove()),
+    soonTopic: () => MU.toast('This mission is being built'),
+    lockedTopic: () => MU.toast('Clear the previous mission first'),
+    lockedBoss: () => MU.toast('Clear every mission in this region first'),
+    startDaily, startReview,
+    recap: (d) => startQuiz({ title: 'Recap', sid: MU.findTopic(d.id).sid, qs: MU.buildSet([d.id], 5, [1, 2, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'review', kicker: 'Recap complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'tab', nextData: 'data-t="review"', nextLabel: 'Done' }); } }),
+    practice: (d) => startQuiz({ title: 'Practice', sid: MU.findTopic(d.id).sid, showMarks: true, qs: MU.buildLadder(d.id, [1, 2, 2, 3, 3, 3, 3, 3]), onDone: (s, n, xp) => { MU.addCoins(s * 2); MU.save(); summary({ ic: 'pen', kicker: 'Practice complete', title: `${s} / ${n}`, stats: [[`+${s * 2}`, 'Credits'], [`+${xp}`, 'XP'], [n, 'Questions']], next: 'practice', nextData: `data-id="${d.id}"`, nextLabel: 'More questions', alt: ['topic', 'Back to topic', `data-id="${d.id}"`] }); } }),
+    openWeb: (d) => { UI.webBack = { view: UI.view, tab: UI.tab }; UI.web = { url: d.u, name: d.n }; setView('web'); },
+    closeWeb: () => { const b = UI.webBack || {}; UI.web = null; UI.tab = b.tab || UI.tab; setView(b.view || null); },
+    papers: (d) => { UI.papersSid = d.s || 'maths'; setView('papers'); },
+    learnOnly: (d) => setView('learn', { learn: { tid: d.id, mission: false } }),
+    learnDone: () => { const L = UI.learn; UI.learn = null; const lf = L && MU.findTopic(L.tid); MU.addXP(5, lf ? lf.sid : 'maths'); MU.save(); if (L && L.mission) return missionNext(); setView('topic'); },
+    speakLearn: () => { const L = MU.learnFor(UI.learn.tid); MU.speak(L.read.join(' ')); },
+    mockPaper: (d) => { const sid = (d && d.s) || 'maths', W = MU.subj(sid); let pool = MU.doneIn(sid); if (pool.length < 3) pool = MU.allTopics().filter(x => x.sid === sid && !x.t.soon).map(x => x.t.id).slice(0, 12);
+      const qs = MU.buildSet(pool, 12, [2, 3]); if (!qs.length) return MU.toast('Nothing to test yet');
+      startQuiz({ title: 'Mock paper', sid, showMarks: true, qs, onDone: (score, n, xp, res) => {
+        const of = res.reduce((a, r) => a + (r.q.marks || 1), 0), got = res.reduce((a, r) => a + (r.ok ? (r.q.marks || 1) : 0), 0), pct = of ? Math.round(100 * got / of) : 0;
+        const s = S(), rec = { d: MU.today(), marks: got, of }; if (sid === 'maths') s.mocks = (s.mocks || []).concat([rec]).slice(-30); else { s.mocksBy = s.mocksBy || {}; s.mocksBy[sid] = (s.mocksBy[sid] || []).concat([rec]).slice(-30); } const coins = 10 + got * 2; MU.addCoins(coins); MU.save();
+        const miss = Array.from(new Set(res.filter(r => !r.ok).map(r => r.q.tid).filter(Boolean))).map(id => { const f = MU.findTopic(id); return f ? f.t.title : null; }).filter(Boolean).slice(0, 4);
+        summary({ ic: 'pen', kicker: 'Mock paper', title: `${got} / ${of} marks`, sub: `${pct}% · ${score} of ${n} questions fully right.`, big: pct >= 70,
+          stats: [[`${pct}%`, 'Score'], [`+${coins}`, 'Credits'], [`+${xp}`, 'XP']], note: miss.length ? `<b class="gold">Revisit:</b> ${miss.map(MU.esc).join(' · ')}` : 'Full marks on every topic tested.',
+          next: 'world', nextData: `data-s="${sid}"`, nextLabel: `Back to ${W.planet}`, alt: ['mockPaper', 'Sit another', `data-s="${sid}"`] }); } }); },
+    startMission: (d) => startMission(d.id), missionNext,
+    writeHub: (d) => { const sid = (d && d.s) || (UI.write && UI.write.sid) || 'englang'; UI.write = { stage: 'hub', p: d && d.p ? +d.p : 0, sid }; restartTick(); setView('write'); },
+    writeExit: () => { const sid = (UI.write && UI.write.sid) || 'englang'; UI.write = null; restartTick(); setView('world', { world: sid }); },
+    writePick: (d) => { const sid = d.s || 'englang', T = frTask({ sid, id: d.id });
+      UI.write = { stage: 'plan', id: d.id, sid, plan: [], text: '', tick: {}, end: Date.now() + (T ? T.planMins : 5) * 60000, start: Date.now() }; saveDraft(); restartTick(1000); setView('write'); },
+    writeResume: () => { const d = S().wdraft; if (!d) return; UI.write = Object.assign({ plan: [], text: '', tick: {} }, d, { stage: d.stage === 'plan' ? 'plan' : 'write' });
+      const FT = frTask(UI.write); if (!UI.write.end || UI.write.end < Date.now()) UI.write.end = Date.now() + (UI.write.stage === 'plan' ? (FT ? FT.planMins : 5) : (FT ? FT.mins : 40)) * 60000; restartTick(1000); setView('write'); },
+    writeGo: () => { const W = UI.write, FT = frTask(W); W.stage = 'write'; W.end = Date.now() + (FT ? FT.mins : 40) * 60000; W.warned = W.over = false; saveDraft(); restartTick(1000); setView('write'); },
+    writeMark: () => { const W = UI.write, FT = frTask(W); if (MU.wordCount(W.text) < (FT ? FT.minWords : 30)) return MU.toast(FT ? `Write at least ${FT.minWords} words first` : 'Write a bit more first — at least a paragraph'); W.stage = 'mark'; W.end = null; saveDraft(); restartTick(); setView('write'); },
+    writeTick: (d) => { const W = UI.write; W.tick[d.k] = !W.tick[d.k]; MU.SFX.tap(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+    writeSave: () => { const W = UI.write, FT = frTask(W);
+      if (FT && W.sid === 'rs') { const C = window.RS_CHECK, sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), got = sum('d'), sp = FT.spag ? sum('spag') : 0, words = MU.wordCount(W.text), s = S();
+        s.writes = (s.writes || []).concat([{ d: MU.today(), sid: 'rs', id: W.id, title: FT.title, got, spag: sp, spagOf: FT.spag ? 3 : 0, of: 12, words }]).slice(-40);
+        s.wdraft = null; const coins = 20 + got * 3, xp = 50; MU.addCoins(coins); MU.addXP(xp, 'rs'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+        return summary({ ic: 'pen', kicker: '12-marker saved', title: `${got} / 12${FT.spag ? ` + ${sp} SPaG` : ''}`, sub: `${FT.title} · ${words} words`, big: got >= 10,
+          stats: [[`${got}/12`, got >= 10 ? 'Level 4' : got >= 7 ? 'Level 3' : got >= 4 ? 'Level 2' : 'Level 1'], [words, 'Words'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — usually "judged the arguments" or "focus word". That is your target next time.',
+          next: 'writeHub', nextData: 'data-s="rs"', nextLabel: 'Back to the 12-mark studio', alt: ['world', 'Back to Sanctum', 'data-s="rs"'] }); }
+      if (FT) { const got = FT.check.reduce((a, c, i) => a + (W.tick['c' + i] ? c[1] : 0), 0), words = MU.wordCount(W.text), s = S();
+        s.writes = (s.writes || []).concat([{ d: MU.today(), sid: 'french', id: W.id, title: FT.title, got, of: FT.marks, words }]).slice(-40);
+        s.wdraft = null; const coins = 20 + got * 2, xp = 50; MU.addCoins(coins); MU.addXP(xp, 'french'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+        return summary({ ic: 'pen', kicker: 'Writing saved', title: `${got} / ${FT.marks}`, sub: `${FT.title} · ${words} words`, big: got >= FT.marks * 0.7,
+          stats: [[`${got}/${FT.marks}`, 'Marks'], [words, 'Words'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — that is your target next time. Copy one sentence from the model into your phrase bank.',
+          next: 'writeHub', nextData: 'data-s="french"', nextLabel: 'Back to the Writing studio', alt: ['world', 'Back to Lumière', 'data-s="french"'] }); }
+      const C = window.ENG_CHECK, T = (window.ENG_TASKS || []).find(t => t.id === W.id) || {};
+      const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), ao5 = sum('ao5'), ao6 = sum('ao6'), words = MU.wordCount(W.text);
+      const s = S(); s.writes = (s.writes || []).concat([{ d: MU.today(), id: W.id, title: T.title, ao5, ao6, words, mins: Math.round((Date.now() - (W.start || Date.now())) / 60000) }]).slice(-40);
+      s.wdraft = null; const coins = 30 + Math.round((ao5 + ao6) / 2), xp = 60; MU.addCoins(coins); MU.addXP(xp, 'englang'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+      summary({ ic: 'pen', kicker: 'Writing saved', title: `${ao5 + ao6} / 40`, sub: `${T.title || 'Question 5'} · ${words} words`, big: ao5 + ao6 >= 30,
+        stats: [[`${ao5}/24`, 'AO5'], [`${ao6}/16`, 'AO6'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — that is your target for the next piece.',
+        next: 'writeHub', nextLabel: 'Back to the Writing studio', alt: ['world', 'Back to Wordspire', 'data-s="englang"'] }); },
+    /* Religious Studies mini mock papers: write each part, then tick the checklist */
+    rsMockHub: () => { UI.rsmock = { stage: 'hub' }; restartTick(); setView('rsmock'); },
+    rsMockExit: () => { UI.rsmock = null; restartTick(); setView('world', { world: 'rs' }); },
+    rsMockStart: (d) => { const M = (window.RS_MOCKS || []).find(m => m.id === d.id); if (!M) return; UI.rsmock = { stage: 'go', id: M.id, i: 0, text: '', tick: {}, got: [], marking: false, end: Date.now() + M.mins * 60000 }; restartTick(1000); setView('rsmock'); },
+    rsMockMark: () => { const R = UI.rsmock, el = document.getElementById('rmtext'); if (el) R.text = el.value; if (MU.wordCount(R.text) < 3) return MU.toast('Write your answer first'); R.marking = true; R.tick = {}; MU.SFX.tap(); setView('rsmock'); },
+    rsMockTick: (d) => { const R = UI.rsmock; R.tick[d.k] = !R.tick[d.k]; MU.SFX.tap(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+    rsMockNext: () => { const R = UI.rsmock, M = (window.RS_MOCKS || []).find(m => m.id === R.id), p = M.parts[R.i], C = window.RS_CHECK;
+      const list = p.k === 'd' ? C.d.concat(p.spag ? C.spag : []) : p.check; R.got.push(list.reduce((a, c, i) => a + (R.tick['t' + i] ? c[1] : 0), 0));
+      if (R.i + 1 < M.parts.length) { R.i++; R.text = ''; R.tick = {}; R.marking = false; return setView('rsmock'); }
+      const of = M.parts.reduce((a, q) => a + q.m + (q.spag ? 3 : 0), 0), marks = R.got.reduce((a, b) => a + b, 0), s = S(), pct = Math.round(100 * marks / of);
+      s.mocksBy = s.mocksBy || {}; s.mocksBy.rsfull = (s.mocksBy.rsfull || []).concat([{ d: MU.today(), id: M.id, title: M.title, marks, of }]).slice(-30);
+      const coins = 15 + marks * 2; MU.addCoins(coins); MU.addXP(60, 'rs'); MU.touchStreak(); MU.save(); UI.rsmock = null; restartTick();
+      summary({ ic: 'pen', kicker: 'Mini mock saved', title: `${marks} / ${of} marks`, sub: `${M.title} · ${pct}%`, big: pct >= 70, stats: [[`${pct}%`, 'Score'], [R.got.join(' · '), '(a) (b) (c) (d)'], [`+${coins}`, 'Credits']],
+        note: 'Most marks are in (d). If (d) was your lowest, practise in the 12-mark studio next.', next: 'rsMockHub', nextLabel: 'Back to mini mocks', alt: ['world', 'Back to Sanctum', 'data-s="rs"'] }); },
+    vid: (d) => { UI.vidIdx = +d.k; render(); },
+    quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
+    quitSpeed: () => { stopSpeed(); setView('topic'); },
+    pick: (d) => { const Q = UI.quiz; if (Q.revealed) return; const q = Q.qs[Q.i]; Q.picked = q.options[+d.k]; reveal(Q.picked === q.answer); },
+    key: (d) => { const Q = UI.quiz; if (Q && !Q.revealed) typeKey(Q, d.k); },
+    submit: () => { const Q = UI.quiz; if (!Q || Q.revealed) return; const q = Q.qs[Q.i]; const el = document.getElementById('txtin'); if (el) Q.input = el.value;
+      if (!Q.input || !String(Q.input).trim()) return MU.toast('Enter an answer first');
+      if (q.type === 'txt') { Q.chk = MU.checkFr(Q.input, q); return reveal(Q.chk.ok); } reveal(MU.checkNum(Q.input, q.answer)); },
+    nextQ: () => { const Q = UI.quiz; if (Q.i + 1 >= Q.qs.length) return finishQuiz(); Q.i++; Q.input = ''; Q.caret = null; Q.picked = null; Q.revealed = false; Q.chk = null; Q.selfShown = false; Q.peek = false; render(); window.scrollTo(0, 0); focusTxt(); autoSay(Q.qs[Q.i]); },
+    acc: (d) => { const el = document.getElementById('txtin') || document.getElementById('wtext'); if (!el) return; const a = el.selectionStart == null ? el.value.length : el.selectionStart, b = el.selectionEnd == null ? a : el.selectionEnd;
+      el.value = el.value.slice(0, a) + d.c + el.value.slice(b); try { el.setSelectionRange(a + d.c.length, a + d.c.length); } catch (e) { } el.dispatchEvent(new Event('input', { bubbles: true })); MU.SFX.tap(); },
+    sayQ: (d) => { const o = UI.view === 'speed' ? UI.speed && UI.speed.q : UI.quiz && UI.quiz.qs[UI.quiz.i]; if (o && o.say) MU.speakFr(o.say, d && d.slow); },
+    peekQ: () => { const o = UI.view === 'speed' ? UI.speed : UI.quiz; if (!o) return; o.peek = true; const el = document.getElementById('txtin'); if (el) o.input = el.value; render(); },
+    sayModel: () => { const q = UI.quiz && UI.quiz.qs[UI.quiz.i]; if (q) MU.speakFr(q.answer); },
+    sayModelN: (d) => { const L = UI.learn && MU.learnFor(UI.learn.tid); const m = L && L.models && L.models[+d.k]; if (m) MU.speakFr(m.text, d.slow); },
+    selfShow: () => { const Q = UI.quiz; if (!Q) return; const el = document.getElementById('selfin'); if (el) Q.input = el.value; Q.selfShown = true; render(); },
+    selfGot: () => { const Q = UI.quiz; if (Q && !Q.revealed) reveal(true); },
+    selfNot: () => { const Q = UI.quiz; if (Q && !Q.revealed) reveal(false); },
+    quitQuiz: () => { const Q = UI.quiz; UI.quiz = null; if (Q && Q.results.length) { MU.addXP(Q.results.length * 2, Q.sid || 'maths'); MU.save(); } go(UI.tab); },
+    speakQ: () => { const q = UI.quiz.qs[UI.quiz.i]; if (q.say && q.sid === 'french') return MU.speakFr(q.say); MU.speak(q.q + (q.options ? '. Options: ' + q.options.join('. ') : '')); },
+    swap: () => { const M = UI.mission; if (!M) return; UI.quiz = null; if (Math.random() < 0.5) { MU.toast('Swapped to a time trial'); startSpeed(M.tid, true); } else { MU.toast('Swapped to flashcards'); startFlash(M.tid, true); } },
+    swapFlash: () => { if (!UI.mission) return; MU.toast('Swapped to a time trial'); startSpeed(UI.mission.tid, true); },
+    cardNext: () => { const C = UI.cards, t = MU.findTopic(C.tid).t; if (C.i + 1 < t.cards.length) { C.i++; render(); } else if (C.mission) { UI.cards = null; missionNext(); } else { UI.cards = null; setView('topic'); } },
+    cardPrev: () => { UI.cards.i = Math.max(0, UI.cards.i - 1); render(); },
+    cardsOnly: (d) => { UI.cards = { tid: d.id, i: 0 }; setView('cards'); },
+    speakCard: () => { const c = MU.findTopic(UI.cards.tid).t.cards[UI.cards.i]; MU.speak(c.title + '. ' + c.lines.join('. ')); },
+    flashOnly: (d) => startFlash(d.id, false),
+    flip: () => { UI.flash.on = !UI.flash.on; MU.SFX.tap(); render(); },
+    flashGot: () => { const F = UI.flash; F.queue.shift(); F.got++; F.on = false; MU.SFX.right();
+      if (!F.queue.length) { MU.addXP(F.total * 2, MU.findTopic(F.tid).sid); MU.save(); UI.flash = null; if (F.mission) return missionNext(); MU.toast('All flashcards done'); return setView('topic'); } render(); },
+    flashAgain: () => { const F = UI.flash; F.queue.push(F.queue.shift()); F.on = false; render(); },
+    speakFlash: () => { const F = UI.flash, ft = MU.findTopic(F.tid), c = ft.t.flash[F.queue[0]]; if (ft.sid === 'french' && !F.on) return MU.speakFr(c.f); MU.speak(F.on ? c.b : c.f); },
+    speed: (d) => startSpeed(d.id, false),
+    spKey: (d) => { if (UI.speed) typeKey(UI.speed, d.k); },
+    spGo: () => { const P = UI.speed; if (!P) return; const el = document.getElementById('txtin'); if (el) P.input = el.value; if (!P.input) return;
+      if (P.q.type === 'txt') { const c = MU.checkFr(P.input, P.q); return speedAnswer(c.ok ? (c.accent ? 'accent' : true) : false); } speedAnswer(MU.checkNum(P.input, P.q.answer)); },
+    spPick: (d) => { const P = UI.speed; if (P) speedAnswer(P.q.options[+d.k] === P.q.answer); },
+    bossIntro: (d) => setView('bossIntro', { region: d.r }), startBoss: (d) => startBoss(d.r),
+    lockerTab: (d) => { UI.lockerTab = d.s; render(); },
+    itemTap: (d) => { const i = MU.item(d.id), s = S();
+      if (s.owned.includes(i.id)) { s.eq[i.slot] = i.id; MU.save(); MU.SFX.tap(); return render(); }
+      if (i.season) return MU.toast(`Unlocks at season tier ${i.season}`);
+      if (s.coins < i.price) return MU.toast(`${i.price - s.coins} more credits needed`);
+      s.coins -= i.price; s.owned.push(i.id); s.eq[i.slot] = i.id; MU.save(); MU.SFX.coin(); MU.toast(`Unlocked ${i.name}`); render(); },
+    startTimer: () => { UI.view = null; UI.brk = null; endGame(true); startTimer(); },
+    openTimer: () => { if (!S().timer) return; const mins = Math.max(0, Math.ceil((S().timer.end - Date.now()) / 60000)); const m = document.createElement('div'); m.className = 'modal'; m.dataset.a = 'closeModal';
+      m.innerHTML = `<div class="sheet" data-a="noop"><span class="tag">Focus session</span><h2 style="margin-top:8px">${mins} minute${mins === 1 ? '' : 's'} left</h2><p class="dim small">Keep going — you get a bonus and a break at the end.</p>
+        <div class="spacer"></div>${MU.btn('closeModal', 'Keep going', {})}<div class="spacer"></div>${MU.btn('stopTimer', 'Stop focus session', { cls: 'line' })}</div>`; document.body.appendChild(m); },
+    stopTimer: () => { S().timer = null; MU.save(); document.querySelectorAll('.modal').forEach(m => m.remove()); restartTick(); MU.toast('Focus session stopped'); render(); },
+    breakRoom: () => openBreak(),
+    brkMenu: () => { clearTimeout(breathTimer); UI.brk.mode = null; render(); },
+    breathe: () => { UI.brk.mode = 'breathe'; render(); runBreath(); },
+    game: () => { UI.brk.mode = 'game'; render(); startGame(); },
+    gGood: (d, el) => { if (!UI.game) return; UI.game.combo++; const pts = Math.min(4, 1 + Math.floor(UI.game.combo / 4)); UI.game.score += pts; MU.SFX.coin(); el.remove();
+      const s = document.getElementById('gS'), c = document.getElementById('gC'); if (s) s.textContent = UI.game.score; if (c) c.textContent = pts > 1 ? `Combo ×${pts}` : ''; },
+    gBad: (d, el) => { if (!UI.game) return; UI.game.score = Math.max(0, UI.game.score - 3); UI.game.combo = 0; MU.SFX.wrong(); el.remove();
+      const s = document.getElementById('gS'), c = document.getElementById('gC'); if (s) s.textContent = UI.game.score; if (c) c.textContent = 'Combo lost'; },
+    endBreak: () => { clearTimeout(breathTimer); endGame(true); UI.brk = null; restartTick(); go('home'); },
+    saveName: () => { const v = (document.getElementById('nm').value || '').trim(); if (!v) return; S().name = v.slice(0, 16); MU.save(); MU.toast('Saved'); render(); },
+    toggleSound: () => { S().settings.sound = !S().settings.sound; MU.save(); render(); },
+    exportCode: async () => { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S()))));
+      try { await navigator.clipboard.writeText(code); MU.toast('Code copied'); } catch (e) { const ta = document.getElementById('imp'); ta.value = code; ta.select(); MU.toast('Copy the code from the box'); } },
+    importCode: () => { const raw = (document.getElementById('imp').value || '').trim(); if (!raw) return MU.toast('Paste a code first');
+      try { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (!o || o.v !== 1) throw 0; localStorage.setItem('mu-save-v1', JSON.stringify(o)); MU.S = MU.load(); MU.save(); MU.toast('Progress loaded'); go('home'); }
+      catch (e) { MU.toast("That code didn't work"); } },
+    parentUnlock: async () => { const v = document.getElementById('ppw').value || ''; if (await sha256(v) === PARENT_HASH) { UI.parent = true; MU.toast('Parent controls unlocked'); render(); } else { MU.toast('Wrong password'); MU.SFX.wrong(); } },
+    parentLock: () => { UI.parent = false; render(); },
+    resetAsk: () => { if (!UI.parent) return; if (!resetArmed) { resetArmed = true; MU.toast('Tap again to confirm — this wipes all progress'); setTimeout(() => resetArmed = false, 4000); return; }
+      MU.S = MU.fresh(); MU.save(); resetArmed = false; UI.parent = false; MU.toast('Reset complete'); boot(); },
+    testUnlock: () => { if (!UI.parent) return; S().testUnlock = !S().testUnlock; MU.save(); MU.toast(S().testUnlock ? 'Test mode on' : 'Test mode off'); render(); },
+    testCoins: () => { if (!UI.parent) return; S().coins += 500; MU.save(); MU.toast('+500 credits'); render(); },
+    replayIntro: () => window.MU_FX && window.MU_FX.playIntro({ name: S().name, returning: true, sub: 'Your GCSE universe', onDone: () => { } })
+  };
+
+  document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.closest('.pad') && !el.classList.contains('go') && Date.now() - padDown < 1000) { e.preventDefault(); return; } const fn = A[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset, el); } });
+  document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'txtin' && e.key === 'Enter') { e.preventDefault(); const fn = A[e.target.dataset.go]; if (fn) fn({}); return; }
+    if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+    const Q = UI.view === 'quiz' && UI.quiz, P = UI.view === 'speed' && UI.speed, k = e.key;
+    const num = (fnKey, fnGo) => { if (/^[0-9]$/.test(k)) fnKey({ k }); else if (k === '-') fnKey({ k: '-' }); else if (k === '.') fnKey({ k: '.' }); else if (k === 'Backspace') fnKey({ k: 'del' }); else if (k === 'ArrowLeft') fnKey({ k: 'left' }); else if (k === 'ArrowRight') fnKey({ k: 'right' }); else if (k === 'Enter') fnGo(); };
+    if (Q) { const q = Q.qs[Q.i]; if (Q.revealed) { if (k === 'Enter' || k === ' ') { e.preventDefault(); A.nextQ(); } return; }
+      if (q.type === 'mc') { const n = '1234abcd'.indexOf(k.toLowerCase()); if (n >= 0 && q.options[n % 4] !== undefined) A.pick({ k: n % 4 }); return; } if (q.type === 'txt' || q.type === 'self') return; num(A.key, A.submit); }
+    else if (P) { if (P.q.type === 'mc') { const n = '1234'.indexOf(k); if (n >= 0) A.spPick({ k: n }); return; } if (P.q.type === 'txt') return; num(A.spKey, A.spGo); }
+    else if (UI.view === 'flash' && (k === ' ' || k === 'Enter')) { e.preventDefault(); A.flip(); }
+  });
+  window.addEventListener('online', render); window.addEventListener('offline', render);
+
+  /* ---------- start-up ---------- */
+  const boot = () => { UI.view = null; UI.tab = 'home'; const s = S();
+    if (!MU.doneTopicIds().length) { UI.view = 'summary'; UI.summary = { ic: 'planet', kicker: 'Welcome', title: `Your universe, ${s.name}`, sub: 'Every subject is a world. Every world is built from its exam specification, grade 1 to grade 9. Mission 01 starts at the very beginning.',
+      stats: [[s.coins, 'Credits'], ['0', 'Season tier'], ['8', 'Worlds']], next: 'startMission', nextData: 'data-id="pv"', nextLabel: 'Begin mission 01', alt: ['home', 'Explore first'] }; }
+    else if (s.daily !== MU.today()) { UI.view = 'summary'; UI.summary = { ic: 'flame', kicker: 'Welcome back', title: s.name, sub: s.streak ? `${s.streak}-day streak. Keep it alive.` : 'Your daily briefing is ready.',
+      stats: [[s.coins, 'Credits'], [s.streak, 'Streak'], [MU.tierOf(s.xp), 'Season tier']], next: 'startDaily', nextLabel: 'Start daily briefing', alt: ['home', 'Later'] }; }
+    render(); };
+  if (S().timer && S().timer.end < Date.now()) S().timer = null;
+  restartTick();
+  const returning = S().stats.answered > 0;
+  if (window.MU_FX && !sessionStorage.getItem('mu-intro')) {
+    try { sessionStorage.setItem('mu-intro', '1'); } catch (e) { }
+    window.MU_FX.playIntro({ name: S().name, returning, sub: returning ? (S().streak ? `${S().streak}-day streak` : 'Ready when you are') : 'Your GCSE universe', onDone: boot });
+  } else boot();
+
+  if ('serviceWorker' in navigator && location.protocol === 'https:') {
+    const hadSW = !!navigator.serviceWorker.controller; let reloaded = false;
+    navigator.serviceWorker.addEventListener('controllerchange', () => { if (!hadSW || reloaded) return; reloaded = true; location.reload(); });
+    navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(reg => { reg.update(); document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') reg.update(); }); reg.addEventListener('updatefound', () => { const nw = reg.installing; nw && nw.addEventListener('statechange', () => { if (nw.state === 'installed' && navigator.serviceWorker.controller) MU.toast('Update downloaded — ready next launch'); }); }); }).catch(() => { });
+  }
+  window.__MU = { S: () => MU.S, UI, A, render };
+})();
+
+/* Mario's Universe — screens (HTML templates). */
+(() => {
+  'use strict';
+  const MU = window.MU;
+  const { esc, icon } = MU;
+  const UI = MU.UI = MU.UI || { tab: 'home', view: null, lockerTab: 'suit' };
+  const S = () => MU.S;
+  const label = (t) => `<div class="label">${esc(t)}</div>`;
+  const btn = (a, text, opts = {}) => `<button class="btn ${opts.cls || ''}" data-a="${a}" ${opts.data || ''}>${opts.ic ? icon(opts.ic, 18) : ''}<span>${esc(text)}</span></button>`;
+  MU.btn = btn;
+
+  /* ---------- chrome ---------- */
+  MU.topbar = () => {
+    const tmr = S().timer ? `<button class="chip timer" data-a="openTimer">${icon('clock', 15)}<span id="tmr">--:--</span></button>` : '';
+    return `<div class="topbar"><div class="in">
+      <button class="av-mini" data-a="tab" data-t="locker" aria-label="Locker">${MU.ranger(30)}</button>
+      <div class="grow wordmark">${esc(S().name)}'s Universe</div>${tmr}
+      <span class="chip flame" title="Day streak">${icon('flame', 15)}${S().streak}</span>
+      <span class="chip coin" title="Credits">${icon('coin', 15)}${S().coins}</span></div></div>`;
+  };
+  MU.nav = () => {
+    const due = MU.dueKeys().length;
+    const b = (t, ic, l, extra = '') => `<button data-a="tab" data-t="${t}" class="${UI.tab === t && !UI.view ? 'on' : ''}">${icon(ic, 22)}${l}${extra}</button>`;
+    return `<div class="nav"><div class="in">${b('home', 'home', 'Home')}${b('map', 'planet', 'Worlds')}${b('review', 'review', 'Review', due ? `<span class="badge">${due}</span>` : '')}${b('locker', 'locker', 'Locker')}${b('more', 'more', 'More')}</div></div>`;
+  };
+  const offline = () => navigator.onLine ? '' : `<div class="offline">${icon('offline', 14)} Offline — all features except video</div>`;
+
+  /* ---------- worlds grid ---------- */
+  MU.worldsGrid = () => `<div class="worlds">${MU.SUBJECTS.map((s, i) => { const built = !!MU.world(s.id); const ps = built ? MU.pathStats(s.id) : null;
+    return `<button class="world ${built ? 'open' : 'locked'}" data-a="${built ? 'world' : 'soonPlanet'}" data-s="${s.id}">${MU.planet3d(s, i % 3 === 0)}
+      <div class="nm">${esc(s.planet)}</div><div class="sj">${esc(s.name)}</div><span class="st">${built ? `${ps.spec}/${ps.specTotal} spec points` : 'In construction'}</span></button>`; }).join('')}</div>`;
+
+  /* ---------- home ---------- */
+  MU.homeScreen = () => {
+    const s = S(), h = new Date().getHours(); const greet = h < 12 ? 'Good morning' : h < 18 ? 'Good afternoon' : 'Good evening';
+    const nm = MU.nextMission(), due = MU.dueKeys().length, ps = MU.pathStats('maths'), rk = MU.rankOf(s.sxp.maths || 0);
+    const tier = MU.tierOf(s.xp), inTier = s.xp - tier * MU.XP_PER_TIER;
+    let hero;
+    if (!MU.doneTopicIds().length) hero = `<div class="panel hero deco"><div class="fan"></div><span class="tag">Start here</span><h1 style="margin-top:8px">Mission 01 — Place Value</h1><p class="dim">The first step on the path to grade 9. About 30 minutes, in short stages.</p><div class="spacer"></div>${btn('startMission', 'Begin mission', { ic: 'play', data: 'data-id="pv"' })}</div>`;
+    else if (s.daily === MU.today()) hero = `<div class="panel hero teal deco"><span class="tag teal">Daily briefing</span><h2 style="margin-top:8px">Complete</h2><p class="dim">${s.streak}-day streak${s.shields ? ` · ${s.shields} shield${s.shields > 1 ? 's' : ''}` : ''}. Return tomorrow to extend it.</p></div>`;
+    else hero = `<div class="panel hero deco"><div class="fan"></div><span class="tag">Daily briefing · 5 min</span><h1 style="margin-top:8px">Ten questions</h1><p class="dim">Keep your streak alive and earn credits.</p><div class="spacer"></div>${btn('startDaily', 'Start briefing', { ic: 'play' })}</div>`;
+    let a;
+    if (nm && nm.boss) a = `<button class="panel tap" data-a="bossIntro" data-r="${nm.rid}"><span class="tag red">Boss encounter</span><h2 style="margin-top:8px">${esc(nm.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (nm) a = `<button class="panel tap" data-a="topic" data-id="${nm.t.id}"><span class="tag">Next mission</span><h2 style="margin-top:8px">${esc(nm.t.title)}</h2><p class="dim small">${esc(nm.t.blurb)} · Grade ${nm.t.grade}</p></button>`;
+    else a = `<div class="panel"><span class="tag">All missions cleared</span><p class="dim small">New regions are being built. Keep your review going.</p></div>`;
+    const nc = MU.world('cs') ? MU.nextMission('cs') : null;
+    if (nc && nc.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${nc.rid}"><span class="tag red">Computer Science · Boss</span><h2 style="margin-top:8px">${esc(nc.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (nc) a += `<button class="panel tap" data-a="topic" data-id="${nc.t.id}"><span class="tag">Next · Computer Science</span><h2 style="margin-top:8px">${esc(nc.t.title)}</h2><p class="dim small">${esc(nc.t.blurb)} · Grade ${nc.t.grade}</p></button>`;
+    const ns = MU.world('science') ? MU.nextMission('science') : null;
+    if (ns && ns.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${ns.rid}"><span class="tag red">Combined Science · Boss</span><h2 style="margin-top:8px">${esc(ns.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (ns) a += `<button class="panel tap" data-a="topic" data-id="${ns.t.id}"><span class="tag">Next · Combined Science</span><h2 style="margin-top:8px">${esc(ns.t.title)}</h2><p class="dim small">${esc(ns.t.blurb)} · Grade ${ns.t.grade}</p></button>`;
+    const ne = MU.world('englang') ? MU.nextMission('englang') : null;
+    if (ne && ne.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${ne.rid}"><span class="tag red">English Language · Boss</span><h2 style="margin-top:8px">${esc(ne.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (ne) a += `<button class="panel tap" data-a="topic" data-id="${ne.t.id}"><span class="tag">Next · English Language</span><h2 style="margin-top:8px">${esc(ne.t.title)}</h2><p class="dim small">${esc(ne.t.blurb)} · Grade ${ne.t.grade}</p></button>`;
+    const nf = MU.world('french') ? MU.nextMission('french') : null;
+    if (nf && nf.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${nf.rid}"><span class="tag red">French · Boss</span><h2 style="margin-top:8px">${esc(nf.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (nf) a += `<button class="panel tap" data-a="topic" data-id="${nf.t.id}"><span class="tag">Next · French</span><h2 style="margin-top:8px">${esc(nf.t.title)}</h2><p class="dim small">${esc(nf.t.blurb)} · Grade ${nf.t.grade}</p></button>`;
+    const nr = MU.world('rs') ? MU.nextMission('rs') : null;
+    if (nr && nr.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${nr.rid}"><span class="tag red">Religious Studies · Boss</span><h2 style="margin-top:8px">${esc(nr.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (nr) a += `<button class="panel tap" data-a="topic" data-id="${nr.t.id}"><span class="tag">Next · Religious Studies</span><h2 style="margin-top:8px">${esc(nr.t.title)}</h2><p class="dim small">${esc(nr.t.blurb)} · Grade ${nr.t.grade}</p></button>`;
+    const pc = MU.world('cs') ? MU.pathStats('cs') : null, pe = MU.world('englang') ? MU.pathStats('englang') : null, pf = MU.world('french') ? MU.pathStats('french') : null, pr = MU.world('rs') ? MU.pathStats('rs') : null;
+    const last = MU.doneTopicIds().slice(-1)[0];
+    const b = due ? `<button class="panel tap" data-a="startReview"><span class="tag teal">Review</span><h2 style="margin-top:8px">${due} question${due === 1 ? '' : 's'} due</h2><p class="dim small">Lock in what you learned before it fades.</p></button>`
+      : last ? `<button class="panel tap" data-a="speed" data-id="${last}"><span class="tag teal">Time trial</span><h2 style="margin-top:8px">Beat your record</h2><p class="dim small">60 seconds of ${esc(MU.findTopic(last).t.title)}. Record: ${s.ghosts[last] || 0}</p></button>` : '';
+    return `${offline()}<div class="hubhead"><div class="kicker">${greet}</div><h1 class="brand"><span>${esc(s.name)}'s</span><span>UNIVERSE</span></h1><div class="hubrule"><i></i></div></div>
+      <div class="stack" style="margin-top:18px">${hero}</div>
+      ${label('Choose your world')}${MU.worldsGrid()}
+      ${label('Your missions')}<div class="stack">${a}${b}</div>
+      ${label('Progress')}<div class="stack">
+        <button class="panel tap" data-a="world" data-s="maths"><div class="row"><div class="grow"><span class="tag">Maths · Edexcel</span><h2 style="margin-top:6px">${ps.spec} of ${ps.specTotal} spec points</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${ps.pct}%</b></div>
+          <div class="bar"><i style="width:${ps.pct}%"></i></div><p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions · ${rk[0]} rank · Highest grade cleared ${ps.top}</p></button>
+        ${pc ? `<button class="panel tap" data-a="world" data-s="cs"><div class="row"><div class="grow"><span class="tag">Computer Science · OCR</span><h2 style="margin-top:6px">${pc.spec} of ${pc.specTotal} spec sections</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pc.pct}%</b></div>
+          <div class="bar"><i style="width:${pc.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pc.done} of ${pc.total} missions · ${MU.rankOf(s.sxp.cs || 0)[0]} rank · Highest grade cleared ${pc.top}</p></button>` : ''}
+        ${pe ? `<button class="panel tap" data-a="world" data-s="englang"><div class="row"><div class="grow"><span class="tag">English Language · AQA</span><h2 style="margin-top:6px">${pe.spec} of ${pe.specTotal} skills</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pe.pct}%</b></div>
+          <div class="bar"><i style="width:${pe.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pe.done} of ${pe.total} missions · ${MU.rankOf(s.sxp.englang || 0)[0]} rank · Highest grade cleared ${pe.top}</p></button>` : ''}
+        ${pf ? `<button class="panel tap" data-a="world" data-s="french"><div class="row"><div class="grow"><span class="tag">French · AQA Foundation</span><h2 style="margin-top:6px">${pf.spec} of ${pf.specTotal} spec points</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pf.pct}%</b></div>
+          <div class="bar"><i style="width:${pf.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pf.done} of ${pf.total} missions · ${MU.rankOf(s.sxp.french || 0)[0]} rank · Highest grade cleared ${pf.top}</p></button>` : ''}
+        ${pr ? `<button class="panel tap" data-a="world" data-s="rs"><div class="row"><div class="grow"><span class="tag">Religious Studies · Edexcel A</span><h2 style="margin-top:6px">${pr.spec} of ${pr.specTotal} spec points</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pr.pct}%</b></div>
+          <div class="bar"><i style="width:${pr.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pr.done} of ${pr.total} missions · ${MU.rankOf(s.sxp.rs || 0)[0]} rank · Highest grade cleared ${pr.top}</p></button>` : ''}
+        <button class="panel tap" data-a="tab" data-t="season"><div class="row"><div class="grow"><span class="tag">Season 1</span><h2 style="margin-top:6px">Tier ${tier}</h2></div><span class="dim small">${MU.XP_PER_TIER - inTier} XP to next</span></div><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></button>
+      </div>
+      ${label('Tools')}<div class="row">${S().timer ? btn('openTimer', 'Focus on — stop?', { cls: 'line', ic: 'clock' }) : btn('startTimer', 'Focus 25', { cls: 'line', ic: 'clock' })}${btn('breakRoom', 'Break room', { cls: 'line', ic: 'wind' })}</div>`;
+  };
+
+  MU.mapScreen = () => `<div class="hubhead"><div class="kicker">Navigation</div><h1 style="margin-top:8px">Your worlds</h1><p class="dim">One world per subject. Each is built from its exam board specification, from grade 1 to grade 9.</p></div>${label('Subjects')}${MU.worldsGrid()}`;
+
+  /* ---------- world (subject path) ---------- */
+  MU.worldScreen = (sid) => {
+    const s = MU.subj(sid), w = MU.world(sid), ps = MU.pathStats(sid); let n = 0;
+    const regions = w.regions.map((r, ri) => { const rs = MU.regionStats(r);
+      const nodes = r.topics.map((t, i) => { n++;
+        if (t.soon) return `<button class="node soon" data-a="soonTopic"><div class="dia"><span>${icon('lock', 15)}</span></div><div class="grow"><div class="tt">${esc(t.title)}</div><div class="meta">Grade ${t.grade} · in construction</div><div class="spec">${(t.spec || []).join(' · ')}</div></div></button>`;
+        const done = MU.topicDone(t.id), open = MU.unlocked(sid, r.id, i), next = open && !done;
+        return `<button class="node ${done ? 'done' : next ? 'next' : 'locked'}" data-a="${open ? 'topic' : 'lockedTopic'}" data-id="${t.id}"><div class="dia"><span>${done ? icon('check', 18) : open ? String(n).padStart(2, '0') : icon('lock', 15)}</span></div>
+          <div class="grow"><div class="tt">${esc(t.title)}</div><div class="meta">Grade ${t.grade}${done ? ' · cleared' : ''}</div><div class="spec">${(t.spec || []).join(' · ')}</div></div></button>`; }).join('');
+      const allBuilt = r.topics.every(t => !t.soon), allDone = S().testUnlock || (allBuilt && r.topics.every(t => MU.topicDone(t.id)));
+      const boss = allBuilt ? `<button class="node boss ${S().bosses[r.id] ? 'done' : ''}" data-a="${allDone ? 'bossIntro' : 'lockedBoss'}" data-r="${r.id}"><div class="dia"><span>${icon('sword', 18)}</span></div><div class="grow"><div class="tt">Region Guardian</div><div class="meta">${S().bosses[r.id] ? 'Defeated' : allDone ? 'Ready to fight' : 'Clear every mission to unlock'}</div></div></button>` : '';
+      return `<div class="label">Region ${String(ri + 1).padStart(2, '0')}</div><div class="region-head"><h2>${esc(r.name)}</h2><span class="tag">Grades ${r.grades} · ${rs.d}/${rs.n}</span></div><div class="path">${nodes}${boss}</div>`; }).join('');
+    return `<div class="stack"><div class="row"><button class="iconbtn" data-a="tab" data-t="map">${icon('left', 18)}</button><span class="tag">${esc(s.board)}</span></div>
+      <div class="panel hero deco"><div class="row"><div style="width:96px">${MU.planet3d(s, true)}</div><div class="grow"><h1>${esc(s.planet)}</h1><p class="dim">${esc(s.name)}</p></div></div>
+        <div class="spacer"></div><div class="row"><span class="grow small">${ps.spec} of ${ps.specTotal} specification points</span><b class="gold">${ps.pct}%</b></div><div class="bar"><i style="width:${ps.pct}%"></i></div>
+        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade ${sid === 'french' ? '5 (the top Foundation grade)' : '9'} — every point in the specification is on it.</p></div>${MU.PAPERS_BY[sid] ? MU.examHall(sid) : ''}</div>${regions}`;
+  };
+
+
+
+  /* ---------- answer box with a text cursor ---------- */
+  /* ---------- reading extracts (English) and model answers ---------- */
+  MU.extract = (text, from, title) => { if (!text) return ''; const n0 = from == null ? 1 : from;
+    return `<div class="extract">${title ? `<div class="xt">${esc(title)}</div>` : ''}${String(text).split('\n').map((l, i) => `<div class="xl">${n0 ? `<i>${n0 + i}</i>` : ''}<span>${esc(l)}</span></div>`).join('')}</div>`; };
+  MU.models = (ms) => (ms || []).map((m, i) => `<div class="panel model"><span class="tag">${esc(m.label)}</span><p class="mtext" ${m.fr ? 'lang="fr"' : ''}>${esc(m.text)}</p>${m.fr ? `<div class="row" style="margin:6px 0">${btn('sayModelN', 'Hear it', { cls: 'sm line', ic: 'sound', data: `data-k="${i}"` })}${btn('sayModelN', 'Slow', { cls: 'sm line', data: `data-k="${i}" data-slow="1"` })}</div>` : ''}${m.why ? `<p class="small"><b class="gold">Why it scores:</b> ${esc(m.why)}</p>` : ''}</div>`).join('');
+
+  MU.ansInner = (o, live) => { const s = o.input || '', c = o.caret == null ? s.length : Math.min(o.caret, s.length); const car = live ? '<i class="caret"></i>' : '';
+    if (!s) return `${car}<span class="ph">Enter answer</span>`;
+    return Array.from(s).map((ch, i) => (i === c ? car : '') + `<span class="ch" data-i="${i}">${esc(ch)}</span>`).join('') + (c >= s.length ? car : ''); };
+
+  /* ---------- learn ---------- */
+  MU.learnScreen = () => { const Lr = UI.learn, t = MU.findTopic(Lr.tid).t, L = MU.learnFor(Lr.tid), ex = L.example;
+    return `<div class="stack">${Lr.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('x', 18)}</button><span class="tag">Learn</span></div>`}
+      <div class="row"><div class="grow"><div class="kicker">Learn · 2-minute read</div><h1 style="margin-top:8px">${esc(t.title)}</h1></div><button class="iconbtn" data-a="speakLearn" aria-label="Read aloud">${icon('sound', 18)}</button></div>
+      <div class="panel learn">${L.read.map(p => `<p>${esc(p)}</p>`).join('')}</div>${L.code ? `<pre class="code">${esc(L.code)}</pre>` : ''}${L.text ? MU.extract(L.text, 1, L.textTitle) : ''}${L.models ? `<div class="label">Model answers</div>${MU.models(L.models)}` : ''}
+      ${ex ? `<div class="panel learn ex"><span class="tag">Worked example</span><p class="exq">${esc(ex.q)}</p>${ex.code ? `<pre class="code">${esc(ex.code)}</pre>` : ''}<ol>${ex.steps.map(x => `<li>${esc(x)}</li>`).join('')}</ol><p class="gold"><b>Answer: ${esc(ex.a)}</b></p></div>` : ''}
+      ${L.watch ? `<div class="panel learn small"><b class="gold">Watch out:</b> ${esc(L.watch)}</div>` : ''}
+      ${btn('learnDone', Lr.mission ? 'Got it — next step' : 'Done', { ic: 'right' })}</div>`; };
+  /* ---------- in-app web viewer ---------- */
+  MU.srcList = (list) => list.map((x, i) => x.embed
+    ? `<button class="panel tap srcrow" data-a="openWeb" data-u="${esc(x.url)}" data-n="${esc(x.name)}"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div>${icon('right', 18)}</button>`
+    : `<a class="panel tap srcrow" href="${esc(x.url)}" target="_blank" rel="noopener"><div class="grow"><b>${esc(x.name)}</b><div class="dim small">${esc(x.note)}</div></div><span class="tag">Opens outside</span></a>`).join('');
+  MU.webScreen = () => { const W = UI.web;
+    const body = navigator.onLine ? `<div class="webwrap"><div class="webload dim small">Loading ${esc(W.name)}…</div><iframe class="webframe" src="${esc(W.url)}" title="${esc(W.name)}" allow="fullscreen" referrerpolicy="strict-origin-when-cross-origin"></iframe></div>`
+      : `<div class="panel center"><p>${icon('offline', 18)} You're offline. This page needs internet.</p></div>`;
+    return `<div class="webbar"><button class="iconbtn" data-a="closeWeb" aria-label="Back">${icon('left', 18)}</button><div class="grow"><b>${esc(W.name)}</b><div class="tiny dim">Inside Mario's Universe</div></div>
+      <a class="iconbtn" href="${esc(W.url)}" target="_blank" rel="noopener" aria-label="Open in browser" title="Open in browser">${icon('right', 16)}</a></div>${body}`; };
+
+  /* ---------- exam hall ---------- */
+  MU.PAPERS = [
+    { name: 'Paper 1 · Non-calculator', note: 'Every Edexcel Higher Paper 1 with mark schemes and video solutions', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-maths/edexcel-paper-1/', embed: true },
+    { name: 'Paper 2 · Calculator', note: 'Every Edexcel Higher Paper 2 with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-maths/edexcel-paper-2/', embed: true },
+    { name: 'Paper 3 · Calculator', note: 'Every Edexcel Higher Paper 3 with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-maths/edexcel-paper-3/', embed: true },
+    { name: 'Questions by topic', note: 'Real Edexcel questions sorted by topic', url: 'https://www.physicsandmathstutor.com/maths-revision/gcse-questions-edexcel/', embed: true },
+    { name: 'Corbettmaths practice papers', note: 'Exam-style papers and 5-a-day', url: 'https://corbettmaths.com/contents/', embed: true },
+    { name: 'Maths Genie', note: 'Past papers by grade with video solutions', url: 'https://www.mathsgenie.co.uk/papers.php', embed: false }
+  ];
+  MU.examHall = (sid = 'maths') => { const done = MU.doneIn(sid).length, mocks = (sid === 'maths' ? S().mocks : (S().mocksBy || {})[sid]) || [], best = mocks.reduce((b, m) => Math.max(b, Math.round(100 * m.marks / m.of)), 0);
+    return `<div class="label">Exam hall</div><div class="panel deco"><div class="row">${icon('pen', 26)}<div class="grow"><h3 style="margin:0">Mock paper</h3><p class="dim small">12 exam-style questions from every mission you've cleared, with marks. Aim for about a minute per mark.</p></div></div>
+      ${done >= 3 || S().testUnlock ? btn('mockPaper', 'Sit a mock paper', { ic: 'play', data: `data-s="${sid}"` }) : `<p class="small gold">Clear ${3 - done} more mission${3 - done > 1 ? 's' : ''} to unlock.</p>`}
+      ${mocks.length ? `<p class="dim small" style="margin-top:8px">${mocks.length} sat · best ${best}% · last ${mocks[mocks.length - 1].marks}/${mocks[mocks.length - 1].of} marks</p>` : ''}</div>
+      <button class="panel tap" data-a="papers" data-s="${sid}"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real ${sid === 'cs' ? 'OCR' : sid === 'englang' || sid === 'french' ? 'AQA' : 'Edexcel'} papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>${sid === 'french' ? `<button class="panel tap" data-a="writeHub" data-s="french"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">Writing studio</h3><p class="dim small">Timed Paper 4 practice: photo sentences, 50 words, translation, 90 words. Then mark yourself.</p></div>${icon('right', 18)}</div></button>` : ''}${sid === 'englang' ? `<button class="panel tap" data-a="writeHub"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">Writing studio</h3><p class="dim small">Timed Question 5 practice: plan, write against the clock, then mark yourself.</p></div>${icon('right', 18)}</div></button>` : ''}${sid === 'rs' ? `<button class="panel tap" data-a="writeHub" data-s="rs"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">12-mark studio</h3><p class="dim small">Timed (d) answers: plan, write for 12 minutes, then mark yourself against the checklist. Scores are saved.</p></div>${icon('right', 18)}</div></button>
+      <button class="panel tap" data-a="rsMockHub"><div class="row">${icon('pen', 26)}<div class="grow"><h3 style="margin:0">Mini mock papers</h3><p class="dim small">One full exam question, (a) to (d), 24 marks in about 25 minutes. Write, then mark each part.</p></div>${icon('right', 18)}</div></button>` : ''}`; };
+  MU.PAPERS_BY = { maths: MU.PAPERS, cs: [
+    { name: 'Paper 1 · Computer systems', note: 'Every OCR J277/01 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-1/', embed: true },
+    { name: 'Paper 2 · Algorithms & programming', note: 'Every OCR J277/02 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-2/', embed: true },
+    { name: 'Revision notes · Computer systems', note: 'Notes and questions for Paper 1 topics', url: 'https://www.physicsandmathstutor.com/computer-science-revision/gcse-ocr/computer-systems/', embed: true },
+    { name: 'Revision notes · Algorithms & programming', note: 'Notes and questions for Paper 2 topics', url: 'https://www.physicsandmathstutor.com/computer-science-revision/gcse-ocr/computational-thinking-algorithms-and-programming/', embed: true },
+    { name: 'OCR J277 home page', note: 'The official specification and sample papers (opens separately)', url: 'https://www.ocr.org.uk/qualifications/gcse/computer-science-j277-from-2020/', embed: false }
+  ], science: [
+    { name: 'Paper 1 · Biology 1', note: 'Edexcel 1SC0/1BH papers with mark schemes (Topics 1–5)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-biology-1/', embed: true },
+    { name: 'Paper 2 · Biology 2', note: 'Edexcel 1SC0/2BH papers with mark schemes (Topics 1, 6–9)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-biology-2/', embed: true },
+    { name: 'Paper 3 · Chemistry 1', note: 'Edexcel 1SC0/1CH papers with mark schemes (Topics 1–4)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-chemistry-1/', embed: true },
+    { name: 'Paper 4 · Chemistry 2', note: 'Edexcel 1SC0/2CH papers with mark schemes (Topics 1, 6–8)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-chemistry-2/', embed: true },
+    { name: 'Paper 5 · Physics 1', note: 'Edexcel 1SC0/1PH papers with mark schemes (Topics 1–6)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-physics-1/', embed: true },
+    { name: 'Paper 6 · Physics 2', note: 'Edexcel 1SC0/2PH papers with mark schemes (Topics 1, 8–15)', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-science/edexcel-physics-2/', embed: true },
+    { name: 'Pearson Edexcel Combined Science', note: 'The official specification PDF (opens separately)', url: 'https://qualifications.pearson.com/content/dam/pdf/GCSE/Science/2016/Specification/gcse-combinedscience-spec.pdf', embed: false }
+  ] };
+  MU.PAPERS_BY.englang = [
+    { name: 'Paper 1 · Explorations in creative reading and writing', note: 'Every AQA 8700/1 paper, insert and mark scheme', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-english-language/aqa-paper-1', embed: true },
+    { name: 'Paper 2 · Writers\' viewpoints and perspectives', note: 'Every AQA 8700/2 paper, insert and mark scheme', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-english-language/aqa-paper-2', embed: true },
+    { name: 'AQA: the 2026 changes', note: 'What changed in the questions from summer 2026 (opens separately)', url: 'https://www.aqa.org.uk/english-language-changes', embed: false },
+    { name: 'AQA 8700 assessment resources', note: 'Official papers, mark schemes and the 2026 sample papers (opens separately)', url: 'https://www.aqa.org.uk/subjects/english/gcse/english-8700/assessment-resources', embed: false }
+  ];
+  MU.PAPERS_BY.french = (window.FRQ && window.FRQ.PAPERS) || [];
+  MU.PAPERS_BY.rs = (window.RSQ && window.RSQ.PAPERS) || [];
+  const PAPER_INFO = {
+    rs: { tag: 'Edexcel 1RA0 · RS A', about: 'Paper 1 Christianity (1h 45, 102 marks, 50%), Paper 2 Islam (50 min, 51 marks, 25%) and Paper 4 St Mark\'s Gospel (50 min, 51 marks, 25%). Every question has four parts: (a) 3, (b) 4, (c) 5 and (d) 12 marks, plus SPaG on some (d) questions.', how: 'sit one full question at a time with a timer (about a minute per mark), mark it with the mark scheme, then read the examiners\' report to see what top answers did. Redo the missions for anything you dropped marks on.', cr: 'Papers © Pearson Education Ltd, opened from qualifications.pearson.com.' },
+    french: { tag: 'AQA 8652 · Foundation', about: 'Four papers, each 25%: Listening (35 min, 40 marks, includes dictation), Speaking (7–9 min + 15 min prep, 50 marks), Reading (45 min, 50 marks, includes translation into English) and Writing (1 h 10, 50 marks). All at Foundation tier: grades 1–5.', how: 'these are AQA\'s official sample papers for the new 8652 exam. Do one paper with a timer, mark it with the mark scheme, then redo the missions for every question you dropped marks on. Old 8658 papers are a different format — don\'t use them as a model.', cr: 'Papers © AQA, opened from aqa.org.uk.' },
+    maths: { tag: 'Edexcel 1MA1 · Higher', about: 'Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' },
+    cs: { tag: 'OCR J277', about: 'Two papers in the real exam, 80 marks each, 1 hour 30 minutes. No calculator. Paper 2 Section B is programming, written in OCR Exam Reference Language or a high-level language.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © OCR, hosted by the sites shown.' },
+    englang: { tag: 'AQA 8700', about: 'Two papers, each 1 hour 45 minutes and 80 marks (50% each). Paper 1: one fiction extract + creative writing. Paper 2: two non-fiction texts (19th century + modern) + viewpoint writing.', how: 'past papers before 2026 still work for practice — but on Paper 1, Q1 is now four multiple-choice questions, Q3 names one effect, Q4 has no "student", and Q5 narrative is often a story opening. Do Q5 in the Writing studio, then mark it.', cr: 'Papers © AQA, hosted by the sites shown.' },
+    science: { tag: 'Edexcel 1SC0 · Higher', about: 'Six papers in the real exam — two each for Biology, Chemistry and Physics. Each is 1 hour 10 minutes and 60 marks. You get a double grade, from 9-9 down to 1-1. Calculators allowed. Physics papers come with an equation sheet, but many equations must be learnt.', how: 'do a paper with a timer (just over a minute per mark), then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again. Always sit the Higher (H) papers.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' } };
+  MU.papersScreen = () => { const sid = UI.papersSid || 'maths', I = PAPER_INFO[sid];
+    return `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="${sid}">${icon('left', 18)}</button><span class="tag">${I.tag}</span></div>
+    <div class="panel hero deco"><div class="fan"></div><span class="tag">Past-paper vault</span><h1 style="margin-top:8px">Real exam papers</h1><p class="dim">${I.about}</p></div>
+    <div class="panel small"><b>How to use them:</b> ${I.how}</div>
+    ${MU.srcList(MU.PAPERS_BY[sid])}<p class="dim tiny center">${I.cr}</p></div>`; };
+
+  /* ---------- topic ---------- */
+  MU.topicScreen = (tid) => {
+    const ft = MU.findTopic(tid), t = ft.t, m = S().missions[tid];
+    return `<div class="stack"><div class="row"><button class="iconbtn" data-a="world" data-s="${ft.sid}">${icon('left', 18)}</button><span class="tag">${esc(MU.subj(ft.sid).planet)}</span></div>
+      <div class="panel hero deco"><div class="fan"></div><span class="tag">Grade ${t.grade} · ${(t.spec || []).join(' · ')}</span><h1 style="margin-top:8px">${esc(t.title)}</h1><p class="dim">${esc(t.blurb)}</p>
+        ${m && m.done ? `<p class="small gold">Cleared · best exam score ${m.best}/${m.of}</p>` : ''}</div>
+      ${btn('startMission', m && m.done ? 'Replay mission' : 'Begin mission', { ic: 'play', data: `data-id="${tid}"` })}
+      <p class="dim small center">Warm-up · Learn · each video then its quiz · Key cards · Flashcards · Exam questions</p>
+      <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
+      <div class="row">${MU.learnFor(tid) ? btn('learnOnly', 'Learn', { cls: 'line', ic: 'book', data: `data-id="${tid}"` }) : ''}${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
+      ${t.writing ? btn('writeHub', ft.sid === 'rs' ? 'Timed 12-marker · 12-mark studio' : 'Timed writing · Writing studio', { cls: 'line', ic: 'clock', data: ft.sid === 'french' || ft.sid === 'rs' ? `data-s="${ft.sid}"` : `data-p="${t.writing}"` }) : ''}
+      <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
+      ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites — they open right here in the app (needs internet).</p>${MU.srcList(t.sources)}` : ''}</div>`;
+  };
+
+  /* ---------- quiz ---------- */
+  const pad = (a, go) => `<div class="pad">${['7', '8', '9'].map(k => `<button data-a="${a}" data-k="${k}">${k}</button>`).join('')}<button class="del" data-a="${a}" data-k="del" aria-label="Delete">${icon('left', 20)}</button>
+    ${['4', '5', '6'].map(k => `<button data-a="${a}" data-k="${k}">${k}</button>`).join('')}<button class="go" data-a="${go}">${go === 'submit' ? 'Check' : 'Go'}</button>
+    ${['1', '2', '3'].map(k => `<button data-a="${a}" data-k="${k}">${k}</button>`).join('')}<button data-a="${a}" data-k="-">−</button><button data-a="${a}" data-k="0">0</button><button data-a="${a}" data-k=".">.</button></div>`;
+  MU.pad = pad;
+  /* ---------- French: accent keys, audio buttons, typed and self-marked answers ---------- */
+  const ACC = ['é', 'è', 'ê', 'à', 'â', 'ç', 'î', 'ô', 'û', 'ù', 'ë', 'ï', 'œ'];
+  MU.accentBar = () => `<div class="accbar">${ACC.map(c => `<button class="acc" data-a="acc" data-c="${c}" tabindex="-1" aria-label="Type ${c}">${c}</button>`).join('')}</div>`;
+  MU.sayBar = (q, revealed, peek) => !q.say ? '' : `<div class="saybar"><button class="btn sm" data-a="sayQ">${icon('sound', 18)}<span>Play</span></button><button class="btn sm line" data-a="sayQ" data-slow="1">${icon('sound', 16)}<span>Slow</span></button>${q.hide && !revealed ? (peek ? `<span class="peek">${esc(q.say)}</span>` : `<button class="btn sm line" data-a="peekQ"><span>Show the words</span></button>`) : ''}</div>`;
+  MU.txtInput = (o, go) => `<input id="txtin" class="txtin" type="text" lang="fr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Type your answer…" value="${esc(o.input || '')}" data-go="${go}">${MU.accentBar()}`;
+  MU.selfModel = (q) => `<div class="panel model"><span class="tag">Model answer</span><p class="mtext" lang="fr">${esc(q.answer)}</p>${q.points && q.points.length ? `<p class="small gold" style="margin-top:8px">Check you have:</p><ul class="pts">${q.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${q.say ? '' : `<button class="btn sm line" data-a="sayModel">${icon('sound', 16)}<span>Hear it</span></button>`}</div>`;
+  MU.diffHtml = (input, target) => !window.FRQ ? '' : `<p class="diff">${window.FRQ.diffWords(input, target).map(([w, k]) => `<span class="w${k}">${esc(w)}</span>`).join(' ')}</p><p class="tiny dim">Green: right · gold: accent to fix · red: missed or wrong</p>`;
+
+  MU.missionBar = () => { const M = UI.mission; if (!M) return '';
+    return `<div class="row"><button class="iconbtn" data-a="quitMission" aria-label="Leave mission">${icon('x', 18)}</button><div class="steps grow">${M.steps.map((s, i) => `<i class="${i < M.step ? 'done' : i === M.step ? 'now' : ''}"></i>`).join('')}</div></div>`; };
+  MU.quizScreen = () => {
+    const Q = UI.quiz, q = Q.qs[Q.i], n = Q.qs.length;
+    const head = Q.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitQuiz" aria-label="Quit">${icon('x', 18)}</button><div class="grow bar"><i style="width:${Math.round(100 * (Q.i + (Q.revealed ? 1 : 0)) / n)}%"></i></div><span class="tag">${Q.i + 1}/${n}</span></div>`;
+    const marks = Q.showMarks && q.marks ? `<span class="marks">${q.marks} mark${q.marks > 1 ? 's' : ''}</span>` : '';
+    const bossBar = Q.boss ? `<div class="row"><span class="tag red">Guardian HP</span><div class="grow boss-hp"><i style="width:${Math.max(0, 100 - Q.score * 100 / 7)}%"></i></div></div>` : '';
+    let body;
+    if (q.type === 'mc') body = `<div class="opts">${q.options.map((o, k) => { let c = ''; if (Q.revealed) { if (o === q.answer) c = 'right'; else if (o === Q.picked) c = 'wrong'; }
+      return `<button class="opt ${c}" data-a="pick" data-k="${k}" ${Q.revealed ? 'disabled' : ''}><span class="k"><span>${'ABCD'[k]}</span></span>${esc(o)}</button>`; }).join('')}</div>`;
+    else if (q.type === 'txt') body = Q.revealed ? `<div class="ansbox txt ${Q.lastOk ? 'right' : 'wrong'}" lang="fr">${esc(Q.input || '')}</div>` : `${MU.txtInput(Q, 'submit')}${btn('submit', 'Check', { ic: 'right' })}`;
+    else if (q.type === 'self') body = !Q.selfShown ? `<textarea id="selfin" class="wtext selfin" lang="fr" spellcheck="false" autocapitalize="sentences" placeholder="Write your answer here — or say it out loud, then reveal.">${esc(Q.input || '')}</textarea>${btn('selfShow', 'Show the model answer', { ic: 'right' })}`
+      : `${Q.input ? `<div class="panel small"><span class="tag">Yours</span><p class="mtext" lang="fr" style="white-space:pre-wrap">${esc(Q.input)}</p></div>` : ''}${MU.selfModel(q)}${Q.revealed ? '' : `<p class="small dim center">Be honest — would an examiner give you the marks?</p><div class="row">${btn('selfNot', 'Not yet', { cls: 'line' })}${btn('selfGot', 'Got it', { cls: 'teal', ic: 'check' })}</div>`}`;
+    else body = `<div class="ansbox ${Q.revealed ? (Q.lastOk ? 'right' : 'wrong') : ''}" id="ansbox">${MU.ansInner(Q, !Q.revealed)}</div>${Q.revealed ? '' : pad('key', 'submit')}`;
+    let verdict = '';
+    if (Q.revealed) { const ok = Q.lastOk;
+      verdict = `<div class="verdict ${ok ? 'ok' : 'no'} pop"><h3>${icon(ok ? 'check' : 'x', 18)}${ok ? MU.pick(['Correct', 'Precise', 'Locked in', 'Exactly right']) : 'Not quite'}</h3>
+        ${q.type === 'txt' && ok && Q.chk && Q.chk.accent ? `<p>Right — now fix the accents: <b lang="fr">${esc(q.answer)}</b></p>` : ''}
+        ${ok || q.type === 'self' ? '' : `<p>Answer: <b ${q.type === 'txt' ? 'lang="fr"' : ''}>${esc(q.type === 'num' ? MU.showNum(q.answer) : q.answer)}</b></p>`}${q.type === 'txt' && !ok && Q.input && /\s/.test(q.answer) ? MU.diffHtml(Q.input, q.answer) : ''}<ol class="why">${q.explain.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>
+        ${btn('nextQ', Q.i + 1 < n ? 'Continue' : 'Finish', { cls: ok ? '' : 'line', ic: 'right' })}`; }
+    return `<div class="stack">${head}${bossBar}
+      <div class="row"><span class="tag">${esc(Q.title)}</span>${marks}<div class="grow"></div>${Q.swappable && !Q.revealed ? `<button class="iconbtn" data-a="swap" aria-label="Swap activity">${icon('swap', 18)}</button>` : ''}<button class="iconbtn" data-a="speakQ" aria-label="Read aloud">${icon('sound', 18)}</button></div>
+      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext${q.sid === 'french' ? ' fr' : ''}">${esc(q.q)}</div>${MU.sayBar(q, Q.revealed, Q.peek)}${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}${verdict}</div>`;
+  };
+
+  /* ---------- summary ---------- */
+  MU.summaryScreen = () => { const o = UI.summary;
+    return `<div class="stack center" style="padding-top:10px">${MU.emblem(o.ic || 'star', 84)}<div class="kicker">${esc(o.kicker || 'Report')}</div><h1>${esc(o.title)}</h1>${o.sub ? `<p class="dim">${esc(o.sub)}</p>` : ''}
+      ${o.stats ? `<div class="stats">${o.stats.map(x => `<div><b>${x[0]}</b><span>${esc(x[1])}</span></div>`).join('')}</div>` : ''}
+      ${o.note ? `<div class="panel small" style="text-align:left">${o.note}</div>` : ''}
+      ${btn(o.next || 'home', o.nextLabel || 'Continue', { ic: 'right', data: o.nextData || '' })}
+      ${o.alt ? btn(o.alt[0], o.alt[1], { cls: 'line', data: o.alt[2] || '' }) : ''}</div>`; };
+
+  /* ---------- video / cards / flash ---------- */
+  MU.videoScreen = () => { const M = UI.mission, t = MU.findTopic(M.tid).t, vids = t.videos && t.videos.length ? t.videos : [t.video], k = Math.min(UI.vidIdx || 0, vids.length - 1), v = vids[k];
+    const player = navigator.onLine ? `<div class="video"><iframe src="https://www.youtube-nocookie.com/embed/${v.id}?rel=0&modestbranding=1&playsinline=1" title="${esc(v.title)}" allow="accelerometer; encrypted-media; picture-in-picture" allowfullscreen></iframe></div><p class="dim small">Video: ${esc(v.by)} on YouTube</p>`
+      : `<div class="panel center"><p>${icon('offline', 18)} Offline — the video step is skipped.</p></div>`;
+    const list = vids.length > 1 ? `<div class="tabs">${vids.map((x, i) => `<button class="${i === k ? 'on' : ''}" data-a="vid" data-k="${i}">${i + 1}. ${esc(x.title)}</button>`).join('')}</div>` : '';
+    return `<div class="stack">${MU.missionBar()}<span class="tag">${esc(t.title)} · Video ${vids.length > 1 ? `${k + 1} of ${vids.length}` : ''}</span><h2>${esc(v.title)}</h2><p class="dim small">A short quiz on this video comes straight after.</p>${player}
+      ${btn('missionNext', 'Watched — continue', { ic: 'right' })}${btn('missionNext', 'Skip', { cls: 'line' })}</div>`; };
+  MU.cardsScreen = () => { const C = UI.cards, t = MU.findTopic(C.tid).t, c = t.cards[C.i], last = C.i === t.cards.length - 1;
+    return `<div class="stack">${C.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('left', 18)}</button></div>`}
+      <div class="row"><span class="tag">Key card ${C.i + 1} / ${t.cards.length}</span><div class="grow"></div><button class="iconbtn" data-a="speakCard">${icon('sound', 18)}</button></div>
+      <div class="panel deco keycard pop"><h2>${esc(c.title)}</h2>${c.lines.map(l => `<div class="line">${esc(l)}</div>`).join('')}</div>
+      <div class="row">${C.i > 0 ? `<button class="iconbtn" style="height:52px;width:52px" data-a="cardPrev">${icon('left', 20)}</button>` : ''}${btn('cardNext', last ? (C.mission ? 'Got it — flashcards' : 'Done') : 'Next', { ic: 'right' })}</div></div>`; };
+  MU.flashScreen = () => { const F = UI.flash, t = MU.findTopic(F.tid).t, c = t.flash[F.queue[0]];
+    return `<div class="stack">${F.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="topic" data-id="${t.id}">${icon('left', 18)}</button></div>`}
+      <div class="row"><span class="tag">Flashcards ${F.got}/${F.total}</span><div class="grow"></div>${F.mission ? `<button class="iconbtn" data-a="swapFlash">${icon('swap', 18)}</button>` : ''}<button class="iconbtn" data-a="speakFlash">${icon('sound', 18)}</button></div>
+      <div class="bar teal"><i style="width:${Math.round(100 * F.got / F.total)}%"></i></div>
+      <button class="flip ${F.on ? 'on' : ''}" data-a="flip"><div class="in"><div class="face front"><small>Question</small>${esc(c.f)}</div><div class="face back"><small>Answer</small>${esc(c.b)}</div></div></button>
+      <p class="dim small center">${F.on ? 'Did you know it?' : 'Answer in your head, then tap to flip'}</p>
+      ${F.on ? `<div class="row">${btn('flashAgain', 'Again', { cls: 'line' })}${btn('flashGot', 'Got it', { cls: 'teal', ic: 'check' })}</div>` : ''}</div>`; };
+
+  /* ---------- time trial ---------- */
+  MU.speedScreen = () => { const P = UI.speed, q = P.q, t = MU.findTopic(P.tid).t, ghost = S().ghosts[P.tid] || 0;
+    const body = q.type === 'mc' ? `<div class="opts">${q.options.map((o, k) => `<button class="opt" data-a="spPick" data-k="${k}"><span class="k"><span>${'ABCD'[k]}</span></span>${esc(o)}</button>`).join('')}</div>`
+      : q.type === 'txt' ? `${MU.txtInput(P, 'spGo')}${btn('spGo', 'Go', { ic: 'right' })}`
+      : `<div class="ansbox" id="ansbox">${MU.ansInner(P, true)}</div>${pad('spKey', 'spGo')}`;
+    return `<div class="stack">${P.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitSpeed">${icon('x', 18)}</button><span class="tag teal">Time trial · ${esc(t.title)}</span></div>`}
+      <div class="stats"><div><b id="spS">${P.score}</b><span>Score</span></div><div><b id="spT">60</b><span>Seconds</span></div><div><b>${ghost}</b><span>Record</span></div></div>
+      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${MU.sayBar(q, false, P.peek)}${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}</div>`; };
+
+  /* ---------- boss ---------- */
+  MU.bossIntroScreen = (rid) => { const R = MU.regionById(rid), r = R.r;
+    return `<div class="stack center">${MU.emblem('sword', 84)}<div class="kicker">Boss encounter</div><h1>${esc(r.name)} Guardian</h1>
+      <p class="dim">Ten exam-style questions drawn from every mission in this region.</p><div class="panel small" style="text-align:left">Every correct answer strikes the guardian. <b class="gold">Seven strikes</b> defeats it and clears the region.</div>
+      ${btn('startBoss', 'Engage', { cls: 'danger', ic: 'sword', data: `data-r="${rid}"` })}${btn('world', 'Not yet', { cls: 'line', data: `data-s="${R.sid}"` })}</div>`; };
+
+  /* ---------- review ---------- */
+  MU.reviewScreen = () => { const s = S(), due = MU.dueKeys(), total = Object.keys(s.deck).length, strong = Object.values(s.deck).filter(c => c.box >= 3).length, done = MU.doneTopicIds();
+    return `<div class="hubhead"><div class="kicker">Memory</div><h1 style="margin-top:8px">Review</h1><p class="dim">Questions return just before you would forget them.</p></div>
+      <div class="stats" style="margin-top:14px"><div><b>${due.length}</b><span>Due now</span></div><div><b>${strong}</b><span>Locked in</span></div><div><b>${total}</b><span>Tracked</span></div></div>
+      <div style="margin-top:14px">${due.length ? btn('startReview', `Review ${Math.min(10, due.length)} now`, { ic: 'play' }) : `<div class="panel center"><p>Nothing due right now.</p><p class="dim small">Clear a mission and its questions join your review.</p></div>`}</div>
+      ${done.length ? label('Recap a topic') + `<div class="stack">${done.map(id => `<button class="panel tap" data-a="recap" data-id="${id}"><div class="row"><div class="grow"><b>${esc(MU.findTopic(id).t.title)}</b><div class="dim small">Five mixed questions with full working</div></div>${icon('right', 18)}</div></button>`).join('')}</div>` : ''}`; };
+
+  /* ---------- locker ---------- */
+  MU.lockerScreen = () => { const s = S();
+    const slots = [['suit', 'Armour'], ['trim', 'Trim'], ['helm', 'Helmet'], ['back', 'Back'], ['aura', 'Aura'], ['bg', 'Backdrop']];
+    const list = MU.ITEMS.filter(i => i.slot === UI.lockerTab).map(i => { const own = s.owned.includes(i.id), eq = s.eq[i.slot] === i.id;
+      let sw = '';
+      if (i.slot === 'suit' || i.slot === 'trim' || i.slot === 'aura') sw = i.col ? `<div class="swatch" style="background:${i.fx === 'nebula' ? 'linear-gradient(135deg,#6d3ad6,#c43aa8)' : i.col}"></div>` : icon('x', 20);
+      else if (i.slot === 'bg') sw = `<div class="swatch" style="background:${i.grad}"></div>`;
+      else { const prev = Object.assign({}, s.eq, { [i.slot]: i.id }); sw = `<div style="height:40px;overflow:hidden">${MU.ranger(40, prev)}</div>`; }
+      const pr = eq ? 'Equipped' : own ? 'Equip' : i.season ? `Tier ${i.season}` : `${i.price} cr`;
+      return `<button class="item ${eq ? 'eq' : ''} ${!own && (i.season || s.coins < i.price) ? 'cant' : ''}" data-a="itemTap" data-id="${i.id}"><div class="sw">${sw}</div><div class="nm">${esc(i.name)}</div><div class="pr">${pr}</div></button>`; }).join('');
+    const bg = MU.item(s.eq.bg) || MU.item('bg-deep');
+    return `<div class="hubhead"><div class="kicker">Armoury</div><h1 style="margin-top:8px">Locker</h1></div>
+      <div class="stage" style="background:${bg.grad};margin-top:12px"><div class="plinth"></div>${MU.ranger(206)}</div>
+      <div class="row" style="margin-top:12px"><div class="grow"><b>${esc(s.name)}</b><div class="dim small">${s.coins} credits available</div></div>${btn('tab', 'Season pass', { cls: 'sm line', ic: 'season', data: 'data-t="season"' })}</div>
+      <div class="tabs" style="margin-top:12px">${slots.map(x => `<button class="${UI.lockerTab === x[0] ? 'on' : ''}" data-a="lockerTab" data-s="${x[0]}">${x[1]}</button>`).join('')}</div>
+      <div class="items" style="margin-top:12px">${list}</div><p class="dim small center">Earn credits from briefings, missions, time trials and guardians.</p>`; };
+
+  MU.seasonScreen = () => { const s = S(), tier = MU.tierOf(s.xp), inTier = s.xp - tier * MU.XP_PER_TIER, rk = MU.rankOf(s.sxp.maths || 0);
+    const tiers = []; for (let n = 1; n <= MU.MAX_TIER; n++) { const r = MU.tierReward(n), it = r.item && MU.item(r.item);
+      tiers.push(`<div class="tier ${n <= tier ? 'got' : ''} ${n === tier + 1 ? 'now' : ''}" ${n === tier + 1 ? 'id="tnow"' : ''}><div class="n">Tier ${n}</div><div class="r">${it ? icon('star', 22) : icon('coin', 22)}</div><div class="t">${it ? esc(it.name) : r.coins + ' cr'}</div></div>`); }
+    return `<div class="row"><button class="iconbtn" data-a="tab" data-t="home">${icon('left', 18)}</button></div>
+      <div class="panel hero deco" style="margin-top:12px"><div class="fan"></div><span class="tag">Season 1 · ends at your exams</span><h1 style="margin-top:8px">Tier ${tier} <span class="dim" style="font-size:16px">/ ${MU.MAX_TIER}</span></h1><p class="dim">${MU.XP_PER_TIER - inTier} XP to tier ${Math.min(MU.MAX_TIER, tier + 1)}</p><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></div>
+      ${label('Rewards')}<div class="track">${tiers.join('')}</div>
+      ${label('Earning XP')}<div class="panel small">Every question attempted <b class="gold">+2</b> · every correct answer <b class="gold">+5</b> · mission cleared <b class="gold">+120</b> · guardian defeated <b class="gold">+250</b> · completed focus session <b class="gold">+30</b></div>
+      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p><h2 style="margin-top:10px">Computer Science: ${MU.rankOf(s.sxp.cs || 0)[0]}</h2><p class="dim small">${s.sxp.cs || 0} XP</p><h2 style="margin-top:10px">English Language: ${MU.rankOf(s.sxp.englang || 0)[0]}</h2><p class="dim small">${s.sxp.englang || 0} XP</p><h2 style="margin-top:10px">French: ${MU.rankOf(s.sxp.french || 0)[0]}</h2><p class="dim small">${s.sxp.french || 0} XP</p><h2 style="margin-top:10px">Religious Studies: ${MU.rankOf(s.sxp.rs || 0)[0]}</h2><p class="dim small">${s.sxp.rs || 0} XP</p></div>`; };
+
+  /* ---------- break room ---------- */
+  MU.breakScreen = () => { const B = UI.brk;
+    if (B.over) return `<div class="stack center">${MU.emblem('bolt', 84)}<h1>Break over</h1><p class="dim">Rested and ready. Back in.</p>${btn('home', 'Back to it', { ic: 'right' })}${btn('startTimer', 'Another 25 minutes', { cls: 'line', ic: 'clock' })}</div>`;
+    let inner;
+    if (B.mode === 'breathe') inner = `<div class="panel center"><div class="breath" id="breath"></div><h2 id="bTxt">Breathe in</h2><p class="dim small">In 4 · hold 4 · out 4 · hold 4</p>${btn('brkMenu', 'Done', { cls: 'line' })}</div>`;
+    else if (B.mode === 'game') inner = `<div class="row"><span class="chip coin">${icon('target', 15)}<span id="gS">0</span></span><div class="grow"></div><span class="chip timer">${icon('clock', 15)}<span id="gT">30</span></span></div><div class="game" id="game"><div class="grid"></div><div class="combo" id="gC"></div></div><p class="dim small center">Tap the teal signals. Avoid the red diamonds. Chain hits for a combo.</p>`;
+    else inner = `<button class="panel tap" data-a="breathe"><div class="row">${icon('wind', 26)}<div class="grow"><h3>Box breathing</h3><p class="dim small">One minute. Calms you down and resets focus.</p></div>${icon('right', 18)}</div></button>
+      <button class="panel tap" data-a="game"><div class="row">${icon('target', 26)}<div class="grow"><h3>Signal lock</h3><p class="dim small">30-second reflex test. Beat your record: ${S().ghosts._signal || 0}</p></div>${icon('right', 18)}</div></button>
+      <div class="panel"><div class="row">${icon('walk', 26)}<div class="grow"><h3>Move</h3><p class="dim small">Stand, stretch, drink water. It genuinely helps memory.</p></div></div></div>`;
+    return `<div class="stack"><div class="row"><div class="grow"><div class="kicker">Recharge</div><h1 style="margin-top:6px">Break room</h1></div><span class="chip timer" id="brkT">5:00</span></div>${inner}${btn('endBreak', 'End break early', { cls: 'sm line' })}</div>`; };
+
+  /* ---------- writing studio (English Q5) ---------- */
+  const mmss = (ms) => { const l = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`; };
+  MU.wordCount = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
+  const lvl = (m, of) => { const q = of / 4; return m === 0 ? 'Nothing yet' : `Level ${Math.min(4, Math.ceil(m / q))}`; };
+  MU.frWriteScreen = () => { const W = UI.write, tasks = window.FR_TASKS || [];
+    const back = `<div class="row"><button class="iconbtn" data-a="${W.stage === 'hub' ? 'writeExit' : 'writeHub'}" data-s="french" aria-label="Back">${icon('left', 18)}</button><span class="tag">Writing studio · Paper 4</span></div>`;
+    if (W.stage === 'hub') { const hist = (S().writes || []).filter(h => h.sid === 'french').slice(-8).reverse(), d = S().wdraft && S().wdraft.sid === 'french' ? S().wdraft : null;
+      const groups = Array.from(new Set(tasks.map(t => t.group)));
+      return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">1 h 10 · 50 marks</span><h1 style="margin-top:8px">Writing studio</h1><p class="dim">Every Paper 4 task, timed. Plan, write, then mark yourself against the checklist. Spellcheck is off, like the exam.</p></div>
+        ${d ? `<button class="panel tap" data-a="writeResume"><span class="tag teal">Draft saved</span><h3 style="margin-top:6px">Resume: ${esc((tasks.find(t => t.id === d.id) || {}).title || 'your draft')}</h3><p class="dim small">${MU.wordCount(d.text)} words so far</p></button>` : ''}
+        ${groups.map(g => `${label(g)}<div class="stack">${tasks.filter(t => t.group === g).map(t => `<button class="panel tap" data-a="writePick" data-id="${t.id}" data-s="french"><div class="row"><div class="grow"><span class="tag">${esc(t.kind)} · ${t.mins} min</span><h3 style="margin-top:6px">${esc(t.title)}</h3></div>${icon('right', 18)}</div></button>`).join('')}</div>`).join('')}
+        ${hist.length ? `${label('Your scores')}<div class="panel small">${hist.map(h => `<div class="row whist"><span class="grow">${esc(h.title)} <span class="dim">· ${esc(h.d)} · ${h.words} words</span></span><b class="gold">${h.got}/${h.of}</b></div>`).join('')}</div>` : ''}</div>`; }
+    const T = tasks.find(t => t.id === W.id);
+    const prompt = `<div class="panel"><span class="tag">${esc(T.kind)} · ${T.marks} marks</span><p class="wprompt" ${T.frPrompt ? 'lang="fr"' : ''}>${esc(T.prompt)}</p>${T.bullets ? `<ul class="pts" lang="fr">${T.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}${T.en ? `<p class="dim small">${esc(T.en)}</p>` : ''}<p class="dim tiny">Task written for this app, in the style of AQA 8652 Paper 4.</p></div>`;
+    if (W.stage === 'plan') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 1 · Plan</div></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>${prompt}
+      ${T.plan.map((p, i) => `<label class="wlab">${esc(p)}<textarea class="wplan" data-k="${i}" rows="2" lang="fr">${esc(W.plan[i] || '')}</textarea></label>`).join('')}
+      ${btn('writeGo', `Start writing · ${T.mins} minutes`, { ic: 'play' })}</div>`;
+    if (W.stage === 'write') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 2 · Write</div><span class="dim small"><span id="wWC">${MU.wordCount(W.text)}</span> words${T.words ? ` · aim for about ${T.words}` : ''}</span></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>
+      ${prompt}<details class="panel small"><summary class="gold">Your plan</summary>${T.plan.map((p, i) => W.plan[i] ? `<p><b>${esc(p)}:</b> ${esc(W.plan[i])}</p>` : '').join('') || '<p class="dim">No plan written.</p>'}</details>
+      <textarea id="wtext" class="wtext" lang="fr" placeholder="Écris ici…" spellcheck="false" autocapitalize="sentences">${esc(W.text || '')}</textarea>${MU.accentBar()}
+      <p class="dim tiny center">Spellcheck is off, like the real exam. Your draft saves as you type.</p>${btn('writeMark', 'Finished — mark it', { ic: 'right' })}</div>`;
+    if (W.stage === 'mark') { const got = T.check.reduce((a, c, i) => a + (W.tick['c' + i] ? c[1] : 0), 0);
+      return `<div class="stack">${back}<div class="kicker">Step 3 · Mark yourself</div><p class="dim small">Read your answer again first. Tick only what is really there. Then compare with the model.</p>
+        <details class="panel small" open><summary class="gold">Your writing (${MU.wordCount(W.text)} words)</summary><p class="mtext" lang="fr" style="white-space:pre-wrap">${esc(W.text || '')}</p></details>
+        <details class="panel small"><summary class="gold">Model answer</summary><p class="mtext" lang="fr" style="white-space:pre-wrap">${esc(T.model)}</p>${T.modelEn ? `<p class="dim small">${esc(T.modelEn)}</p>` : ''}</details>
+        ${label('Checklist')}<div class="stack">${T.check.map((c, i) => `<button class="check ${W.tick['c' + i] ? 'on' : ''}" data-a="writeTick" data-k="c${i}"><span class="box">${W.tick['c' + i] ? icon('check', 14) : ''}</span><span class="grow">${esc(c[0])}</span><b>${c[1]}</b></button>`).join('')}</div>
+        <div class="stats"><div><b>${got}/${T.marks}</b><span>Your mark</span></div><div><b>${MU.wordCount(W.text)}</b><span>Words</span></div><div><b>${T.kind}</b><span>Task</span></div></div>
+        ${btn('writeSave', 'Save my score', { ic: 'check' })}</div>`; }
+    return ''; };
+  MU.writeScreen = () => { if (UI.write && UI.write.sid === 'french') return MU.frWriteScreen(); if (UI.write && UI.write.sid === 'rs') return MU.rsWriteScreen(); const W = UI.write, tasks = window.ENG_TASKS || [], C = window.ENG_CHECK;
+    const back = `<div class="row"><button class="iconbtn" data-a="${W.stage === 'hub' ? 'writeExit' : 'writeHub'}" aria-label="Back">${icon('left', 18)}</button><span class="tag">Writing studio · Question 5</span></div>`;
+    if (W.stage === 'hub') { const hist = (S().writes || []).filter(h => h.sid !== 'french').slice(-8).reverse(), d = S().wdraft && S().wdraft.sid !== 'french' ? S().wdraft : null;
+      const list = (p) => tasks.filter(t => t.paper === p).map(t => `<button class="panel tap" data-a="writePick" data-id="${t.id}"><div class="row"><div class="grow"><span class="tag">${esc(t.kind)}</span><h3 style="margin-top:6px">${esc(t.title)}</h3></div>${icon('right', 18)}</div></button>`).join('');
+      return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">45 minutes · 40 marks</span><h1 style="margin-top:8px">Writing studio</h1><p class="dim">Plan for 5 minutes, write for 35, check for 5. Then mark yourself honestly against the checklist.</p></div>
+        ${d ? `<button class="panel tap" data-a="writeResume"><span class="tag teal">Draft saved</span><h3 style="margin-top:6px">Resume: ${esc((tasks.find(t => t.id === d.id) || {}).title || 'your draft')}</h3><p class="dim small">${MU.wordCount(d.text)} words so far</p></button>` : ''}
+        ${(!W.p || W.p === 1) ? `${label('Paper 1 · description or story opening')}<div class="stack">${list(1)}</div>` : ''}
+        ${(!W.p || W.p === 2) ? `${label('Paper 2 · viewpoint writing')}<div class="stack">${list(2)}</div>` : ''}
+        ${hist.length ? `${label('Your scores')}<div class="panel small">${hist.map(h => `<div class="row whist"><span class="grow">${esc(h.title)} <span class="dim">· ${esc(h.d)} · ${h.words} words</span></span><b class="gold">${h.ao5 + h.ao6}/40</b></div>`).join('')}</div>` : ''}</div>`; }
+    const T = tasks.find(t => t.id === W.id);
+    const prompt = `<div class="panel"><span class="tag">${esc(T.kind)} · Paper ${T.paper}</span><p class="wprompt">${esc(T.prompt)}</p><p class="dim tiny">[24 marks for content and organisation · 16 marks for technical accuracy] · Task written for this app.</p></div>`;
+    if (W.stage === 'plan') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 1 · Plan</div></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>${prompt}
+      ${T.plan.map((p, i) => `<label class="wlab">${esc(p)}<textarea class="wplan" data-k="${i}" rows="2">${esc(W.plan[i] || '')}</textarea></label>`).join('')}
+      ${btn('writeGo', 'Start writing · 40 minutes', { ic: 'play' })}</div>`;
+    if (W.stage === 'write') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 2 · Write</div><span class="dim small"><span id="wWC">${MU.wordCount(W.text)}</span> words</span></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>
+      <details class="panel small"><summary class="gold">Task and your plan</summary><p>${esc(T.prompt)}</p>${T.plan.map((p, i) => W.plan[i] ? `<p><b>${esc(p)}:</b> ${esc(W.plan[i])}</p>` : '').join('')}</details>
+      <textarea id="wtext" class="wtext" placeholder="Start writing…" spellcheck="false" autocapitalize="sentences">${esc(W.text || '')}</textarea>
+      <p class="dim tiny center">Spellcheck is off, like the real exam. Your draft saves as you type.</p>${btn('writeMark', 'Finished — mark it', { ic: 'right' })}</div>`;
+    if (W.stage === 'mark') { const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), a5 = sum('ao5'), a6 = sum('ao6');
+      const items = (k) => C[k].map((c, i) => `<button class="check ${W.tick[k + i] ? 'on' : ''}" data-a="writeTick" data-k="${k + i}"><span class="box">${W.tick[k + i] ? icon('check', 14) : ''}</span><span class="grow">${esc(c[0])}</span><b>${c[1]}</b></button>`).join('');
+      return `<div class="stack">${back}<div class="kicker">Step 3 · Mark yourself</div><p class="dim small">Read your piece again first. Tick only what is truly there — ask a teacher to check one piece now and then so your marking stays honest.</p>
+        <details class="panel small"><summary class="gold">Your writing (${MU.wordCount(W.text)} words)</summary><p class="mtext" style="white-space:pre-wrap">${esc(W.text || '')}</p></details>
+        ${label('Content & organisation · AO5')}<div class="stack">${items('ao5')}</div>
+        ${label('Technical accuracy · AO6')}<div class="stack">${items('ao6')}</div>
+        <div class="stats"><div><b>${a5}/24</b><span>AO5 · ${lvl(a5, 24)}</span></div><div><b>${a6}/16</b><span>AO6 · ${lvl(a6, 16)}</span></div><div><b>${a5 + a6}/40</b><span>Total</span></div></div>
+        ${btn('writeSave', 'Save my score', { ic: 'check' })}</div>`; }
+    return ''; };
+
+  /* ---------- Religious Studies: 12-mark studio and mini mock papers ---------- */
+  const rsPrompt = (T) => `<div class="panel"><span class="tag">${esc(T.group)} · 12 marks${T.spag ? ' + 3 SPaG' : ''}</span><p class="wprompt">${esc(T.prompt)}</p><p class="small">Evaluate this statement. In your answer you should:</p><ul class="pts">${T.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul><p class="dim tiny">Statement written for this app, in the style of Pearson 1RA0 (d) questions.</p></div>`;
+  MU.rsWriteScreen = () => { const W = UI.write, tasks = window.RS_TASKS || [], C = window.RS_CHECK;
+    const back = `<div class="row"><button class="iconbtn" data-a="${W.stage === 'hub' ? 'writeExit' : 'writeHub'}" data-s="rs" aria-label="Back">${icon('left', 18)}</button><span class="tag">12-mark studio</span></div>`;
+    if (W.stage === 'hub') { const hist = (S().writes || []).filter(h => h.sid === 'rs').slice(-10).reverse(), d = S().wdraft && S().wdraft.sid === 'rs' ? S().wdraft : null;
+      const groups = Array.from(new Set(tasks.map(t => t.group)));
+      return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">3 min plan · 12 min write</span><h1 style="margin-top:8px">12-mark studio</h1><p class="dim">For, against, judge, conclude. Write against the clock, then tick only what is really in your answer.</p></div>
+        ${d ? `<button class="panel tap" data-a="writeResume"><span class="tag teal">Draft saved</span><h3 style="margin-top:6px">Resume: ${esc((tasks.find(t => t.id === d.id) || {}).title || 'your draft')}</h3><p class="dim small">${MU.wordCount(d.text)} words so far</p></button>` : ''}
+        ${groups.map(g => `${label(g)}<div class="stack">${tasks.filter(t => t.group === g).map(t => `<button class="panel tap" data-a="writePick" data-id="${t.id}" data-s="rs"><div class="row"><div class="grow"><span class="tag">${esc(t.title)}${t.spag ? ' · SPaG' : ''}</span><h3 style="margin-top:6px">${esc(t.prompt)}</h3></div>${icon('right', 18)}</div></button>`).join('')}</div>`).join('')}
+        ${hist.length ? `${label('Your scores')}<div class="panel small">${hist.map(h => `<div class="row whist"><span class="grow">${esc(h.title)} <span class="dim">· ${esc(h.d)} · ${h.words} words</span></span><b class="gold">${h.got}/12${h.spagOf ? ` +${h.spag}` : ''}</b></div>`).join('')}</div>` : ''}</div>`; }
+    const T = tasks.find(t => t.id === W.id);
+    if (W.stage === 'plan') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 1 · Plan</div></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>${rsPrompt(T)}
+      ${T.plan.map((p, i) => `<label class="wlab">${esc(p)}<textarea class="wplan" data-k="${i}" rows="2">${esc(W.plan[i] || '')}</textarea></label>`).join('')}
+      ${btn('writeGo', `Start writing · ${T.mins} minutes`, { ic: 'play' })}</div>`;
+    if (W.stage === 'write') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 2 · Write</div><span class="dim small"><span id="wWC">${MU.wordCount(W.text)}</span> words · aim for 250–350</span></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>
+      <details class="panel small"><summary class="gold">Statement and your plan</summary><p>${esc(T.prompt)}</p>${T.plan.map((p, i) => W.plan[i] ? `<p><b>${esc(p)}:</b> ${esc(W.plan[i])}</p>` : '').join('')}</details>
+      <textarea id="wtext" class="wtext" placeholder="Start writing… Paragraph 1: arguments for." spellcheck="false" autocapitalize="sentences">${esc(W.text || '')}</textarea>
+      <p class="dim tiny center">Spellcheck is off, like the real exam. Your draft saves as you type.</p>${btn('writeMark', 'Finished — mark it', { ic: 'right' })}</div>`;
+    if (W.stage === 'mark') { const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), got = sum('d'), sp = sum('spag');
+      const items = (k) => C[k].map((c, i) => `<button class="check ${W.tick[k + i] ? 'on' : ''}" data-a="writeTick" data-k="${k + i}"><span class="box">${W.tick[k + i] ? icon('check', 14) : ''}</span><span class="grow">${esc(c[0])}</span><b>${c[1]}</b></button>`).join('');
+      return `<div class="stack">${back}<div class="kicker">Step 3 · Mark yourself</div><p class="dim small">Read your answer again first, then compare it with the arguments an examiner would credit. Tick only what is truly there.</p>
+        <details class="panel small" open><summary class="gold">Your answer (${MU.wordCount(W.text)} words)</summary><p class="mtext" style="white-space:pre-wrap">${esc(W.text || '')}</p></details>
+        <details class="panel small"><summary class="gold">Arguments examiners would credit</summary><p class="small gold">For the statement</p><ul class="pts">${T.model.for.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="small gold">Against the statement</p><ul class="pts">${T.model.against.map(x => `<li>${esc(x)}</li>`).join('')}</ul><p class="small"><b class="gold">A justified conclusion:</b> ${esc(T.model.conc)}</p></details>
+        ${label('Content · 12 marks')}<div class="stack">${items('d')}</div>
+        ${T.spag ? `${label('SPaG · 3 marks')}<div class="stack">${items('spag')}</div>` : ''}
+        <div class="stats"><div><b>${got}/12</b><span>${got >= 10 ? 'Level 4' : got >= 7 ? 'Level 3' : got >= 4 ? 'Level 2' : got ? 'Level 1' : 'Not yet'}</span></div>${T.spag ? `<div><b>${sp}/3</b><span>SPaG</span></div>` : ''}<div><b>${MU.wordCount(W.text)}</b><span>Words</span></div></div>
+        ${btn('writeSave', 'Save my score', { ic: 'check' })}</div>`; }
+    return ''; };
+
+  MU.rsMockScreen = () => { const R = UI.rsmock, mocks = window.RS_MOCKS || [], C = window.RS_CHECK;
+    const back = `<div class="row"><button class="iconbtn" data-a="${R.stage === 'hub' ? 'rsMockExit' : 'rsMockHub'}" aria-label="Back">${icon('left', 18)}</button><span class="tag">Mini mock papers</span></div>`;
+    if (R.stage === 'hub') { const hist = ((S().mocksBy || {}).rsfull || []).slice(-8).reverse(), papers = Array.from(new Set(mocks.map(m => m.paper)));
+      const names = { '1B': 'Paper 1 · Christianity (1B)', '2C': 'Paper 2 · Islam (2C)', '4A': 'Paper 4 · Mark\'s Gospel (4A)' };
+      return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">24 marks · about 25 minutes</span><h1 style="margin-top:8px">Mini mock papers</h1><p class="dim">One full exam question at a time: (a), (b), (c) and (d). Write each part, then mark it against the model and the checklist. Questions written for this app in the Pearson pattern.</p></div>
+        ${papers.map(p => `${label(names[p] || p)}<div class="stack">${mocks.filter(m => m.paper === p).map(m => `<button class="panel tap" data-a="rsMockStart" data-id="${m.id}"><div class="row"><div class="grow"><span class="tag">${m.mins} min · 24 marks</span><h3 style="margin-top:6px">${esc(m.title)}</h3></div>${icon('right', 18)}</div></button>`).join('')}</div>`).join('')}
+        ${hist.length ? `${label('Your scores')}<div class="panel small">${hist.map(h => `<div class="row whist"><span class="grow">${esc(h.title)} <span class="dim">· ${esc(h.d)}</span></span><b class="gold">${h.marks}/${h.of}</b></div>`).join('')}</div>` : ''}</div>`; }
+    const M = mocks.find(m => m.id === R.id), p = M.parts[R.i], last = R.i === M.parts.length - 1;
+    const head = `${back}<div class="row"><div class="grow"><div class="kicker">${esc(M.title)}</div><span class="dim small">Part ${R.i + 1} of ${M.parts.length} · running total ${R.got.reduce((a, b) => a + b, 0)} marks</span></div><span class="chip timer" id="wT">${mmss(R.end - Date.now())}</span></div>
+      <div class="panel"><span class="tag">(${p.k}) · ${p.m} marks${p.spag ? ' + 3 SPaG' : ''}</span><p class="wprompt">${esc(p.q)}</p>${p.bullets ? `<p class="dim small">${esc(p.bullets)}</p>` : ''}</div>`;
+    if (!R.marking) return `<div class="stack">${head}<textarea id="rmtext" class="wtext" placeholder="${p.k === 'a' ? 'Three short sentences, one fact each…' : p.k === 'd' ? 'For… Against… Conclusion…' : 'Point 1… This means… Point 2…'}" spellcheck="false" autocapitalize="sentences">${esc(R.text || '')}</textarea>
+      ${btn('rsMockMark', 'Finished this part — mark it', { ic: 'right' })}</div>`;
+    const list = p.k === 'd' ? C.d.concat(p.spag ? C.spag : []) : p.check;
+    const got = list.reduce((a, c, i) => a + (R.tick['t' + i] ? c[1] : 0), 0), of = list.reduce((a, c) => a + c[1], 0);
+    return `<div class="stack">${head}<details class="panel small" open><summary class="gold">Your answer</summary><p class="mtext" style="white-space:pre-wrap">${esc(R.text || '(nothing written)')}</p></details>
+      <div class="panel model"><span class="tag">${p.k === 'd' ? 'What a top answer includes' : 'Model answer'}</span><p class="mtext" style="white-space:pre-wrap">${esc(p.model)}</p></div>
+      ${label('Tick what your answer really has')}<div class="stack">${list.map((c, i) => `<button class="check ${R.tick['t' + i] ? 'on' : ''}" data-a="rsMockTick" data-k="t${i}"><span class="box">${R.tick['t' + i] ? icon('check', 14) : ''}</span><span class="grow">${esc(c[0])}</span><b>${c[1]}</b></button>`).join('')}</div>
+      <div class="stats"><div><b>${got}/${of}</b><span>This part</span></div><div><b>${R.got.reduce((a, b) => a + b, 0) + got}</b><span>Total so far</span></div></div>
+      ${btn('rsMockNext', last ? 'Finish and save' : `Next: part (${M.parts[R.i + 1].k})`, { ic: 'right' })}</div>`; };
+
+  /* ---------- more ---------- */
+  MU.moreScreen = () => { const s = S(), acc = s.stats.answered ? Math.round(100 * s.stats.correct / s.stats.answered) : 0;
+    const iOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+    const standalone = window.matchMedia('(display-mode: standalone)').matches || navigator.standalone;
+    return `<div class="hubhead"><div class="kicker">Settings</div><h1 style="margin-top:8px">More</h1></div>
+      <div class="stats" style="margin-top:14px"><div><b>${s.stats.answered}</b><span>Questions</span></div><div><b>${acc}%</b><span>Accuracy</span></div><div><b>${s.bestStreak}</b><span>Best streak</span></div></div>
+      ${label('Profile')}<div class="panel"><div class="lockbox"><input type="text" id="nm" maxlength="16" value="${esc(s.name)}" aria-label="Name">${btn('saveName', 'Save', { cls: 'sm' })}</div></div>
+      <div class="panel row" style="margin-top:12px"><div class="grow"><h3 style="margin:0">Sound effects</h3></div><button class="iconbtn" data-a="toggleSound">${icon(s.settings.sound ? 'sound' : 'mute', 18)}</button></div>
+      ${standalone ? '' : `${label('Install')}<div class="panel small">${iOS ? 'In Safari: tap <b>Share</b> → <b>Add to Home Screen</b>.' : 'In Chrome or Edge: click the <b>install</b> icon in the address bar.'}<p class="dim">Once installed it works without internet.</p></div>`}
+      ${label('Move my progress')}<div class="panel"><p class="small dim">Copy your code on one device, paste it on another.</p>${btn('exportCode', 'Copy progress code', { cls: 'line', ic: 'copy' })}<div class="spacer"></div><textarea id="imp" rows="3" placeholder="Paste a progress code"></textarea><div class="spacer"></div>${btn('importCode', 'Load progress code', { cls: 'line', ic: 'install' })}</div>
+      ${label('Parent controls')}<div class="panel">${UI.parent ? `<p class="small dim">Unlocked — for parents and guardians only.</p>
+        ${btn('resetAsk', 'Reset everything to the start', { cls: 'danger' })}<div class="spacer"></div>
+        ${btn('testUnlock', S().testUnlock ? 'Test mode on — turn off' : 'Test mode: open every mission', { cls: 'line' })}<div class="spacer"></div>
+        ${btn('testCoins', 'Test: +500 credits', { cls: 'line' })}<div class="spacer"></div>${btn('replayIntro', 'Watch the intro again', { cls: 'line' })}<div class="spacer"></div>${btn('parentLock', 'Lock', { cls: 'sm line', ic: 'lock' })}`
+        : `<p class="small dim">Enter the parent password.</p><div class="lockbox"><input type="password" id="ppw" autocomplete="off" placeholder="Password">${btn('parentUnlock', 'Unlock', { cls: 'sm', ic: 'unlock' })}</div>`}</div>
+      <p class="dim tiny center" style="margin-top:20px">Mario's Universe · v4 · Maths videos by Cognito (and Corbettmaths for the first three missions) · Computer Science videos by Craig'n'Dave · English Language videos by Mr Bruff</p>`; };
+})();
+
+/* Mario's Universe offline support: saves the app on the device so it works with no internet. */
+const VERSION = 'mu-v13';
+const FILES = ['./', 'index.html', 'style.css', 'cs.css', 'fx.js', 'content/maths.js', 'content/maths_r2.js', 'content/maths_r3.js', 'content/qlib.js', 'content/maths_r4.js', 'content/maths_r5.js', 'content/maths_r6.js', 'content/maths_r7.js', 'content/maths_r8.js', 'content/maths_r8b.js', 'content/cs.js', 'content/cs_r1.js', 'content/cs_r3.js', 'content/cs_r4.js', 'content/cs_r5.js', 'content/cs_r7.js', 'content/cs_r8.js', 'content/cs_r9.js', 'content/learn_a.js', 'content/learn_b.js', 'content/learn_c.js', 'content/learn_d.js', 'content/sci.js', 'content/sci_b1.js', 'content/sci_b2.js', 'content/sci_b3.js', 'content/sci_c1.js', 'content/sci_c2.js', 'content/sci_p1.js', 'content/sci_p2.js', 'content/sci_x.js', 'content/eng.js', 'content/eng_r1.js', 'content/eng_r3.js', 'content/eng_r5.js', 'content/eng_r7.js', 'content/eng_r8.js', 'content/eng_r11.js', 'content/eng_r12.js', 'content/fr_vocab.js', 'content/fr.js', 'content/fr_r1.js', 'content/fr_r2.js', 'content/fr_r3.js', 'content/fr_r4.js', 'content/fr_r5.js', 'content/fr_r8.js', 'content/fr_r9.js', 'content/fr_r10.js', 'content/fr_r11.js', 'content/fr_r12.js', 'content/rs_sources.js', 'content/rs.js', 'content/rs_skills.js', 'content/rs_c1.js', 'content/rs_c2.js', 'content/rs_islam.js', 'content/rs_mark.js', 'content/rs_vault.js', 'content/rs_cath.js', 'content/rs_mocks.js', 'core.js', 'art.js', 'screens.js', 'main.js', 'manifest.webmanifest',
+  'icons/icon-192.png', 'icons/icon-512.png', 'icons/apple-touch-icon.png'];
+self.addEventListener('install', (e) => {
+  e.waitUntil(caches.open(VERSION).then((c) => c.addAll(FILES.map((f) => new Request(f, { cache: 'reload' })))).then(() => self.skipWaiting()));
+});
+self.addEventListener('activate', (e) => {
+  e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== VERSION).map((k) => caches.delete(k)))).then(() => self.clients.claim()));
+});
+self.addEventListener('fetch', (e) => {
+  const url = new URL(e.request.url);
+  if (e.request.method !== 'GET' || url.origin !== location.origin) return; // videos etc. go straight to the internet
+  // Use the saved copy straight away, and refresh it in the background when online.
+  e.respondWith(caches.open(VERSION).then(async (cache) => {
+    const hit = await cache.match(e.request, { ignoreSearch: true });
+    const net = fetch(e.request, { cache: 'no-cache' }).then((res) => { if (res && res.ok) cache.put(e.request, res.clone()); return res; }).catch(() => hit);
+    return hit || net;
+  }));
+});
