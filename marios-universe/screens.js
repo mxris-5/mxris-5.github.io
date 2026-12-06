@@ -52,7 +52,10 @@
     const ne = MU.world('englang') ? MU.nextMission('englang') : null;
     if (ne && ne.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${ne.rid}"><span class="tag red">English Language · Boss</span><h2 style="margin-top:8px">${esc(ne.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
     else if (ne) a += `<button class="panel tap" data-a="topic" data-id="${ne.t.id}"><span class="tag">Next · English Language</span><h2 style="margin-top:8px">${esc(ne.t.title)}</h2><p class="dim small">${esc(ne.t.blurb)} · Grade ${ne.t.grade}</p></button>`;
-    const pc = MU.world('cs') ? MU.pathStats('cs') : null, pe = MU.world('englang') ? MU.pathStats('englang') : null;
+    const nf = MU.world('french') ? MU.nextMission('french') : null;
+    if (nf && nf.boss) a += `<button class="panel tap" data-a="bossIntro" data-r="${nf.rid}"><span class="tag red">French · Boss</span><h2 style="margin-top:8px">${esc(nf.r.name)} Guardian</h2><p class="dim small">Ten exam questions. Defeat it to clear the region.</p></button>`;
+    else if (nf) a += `<button class="panel tap" data-a="topic" data-id="${nf.t.id}"><span class="tag">Next · French</span><h2 style="margin-top:8px">${esc(nf.t.title)}</h2><p class="dim small">${esc(nf.t.blurb)} · Grade ${nf.t.grade}</p></button>`;
+    const pc = MU.world('cs') ? MU.pathStats('cs') : null, pe = MU.world('englang') ? MU.pathStats('englang') : null, pf = MU.world('french') ? MU.pathStats('french') : null;
     const last = MU.doneTopicIds().slice(-1)[0];
     const b = due ? `<button class="panel tap" data-a="startReview"><span class="tag teal">Review</span><h2 style="margin-top:8px">${due} question${due === 1 ? '' : 's'} due</h2><p class="dim small">Lock in what you learned before it fades.</p></button>`
       : last ? `<button class="panel tap" data-a="speed" data-id="${last}"><span class="tag teal">Time trial</span><h2 style="margin-top:8px">Beat your record</h2><p class="dim small">60 seconds of ${esc(MU.findTopic(last).t.title)}. Record: ${s.ghosts[last] || 0}</p></button>` : '';
@@ -67,6 +70,8 @@
           <div class="bar"><i style="width:${pc.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pc.done} of ${pc.total} missions · ${MU.rankOf(s.sxp.cs || 0)[0]} rank · Highest grade cleared ${pc.top}</p></button>` : ''}
         ${pe ? `<button class="panel tap" data-a="world" data-s="englang"><div class="row"><div class="grow"><span class="tag">English Language · AQA</span><h2 style="margin-top:6px">${pe.spec} of ${pe.specTotal} skills</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pe.pct}%</b></div>
           <div class="bar"><i style="width:${pe.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pe.done} of ${pe.total} missions · ${MU.rankOf(s.sxp.englang || 0)[0]} rank · Highest grade cleared ${pe.top}</p></button>` : ''}
+        ${pf ? `<button class="panel tap" data-a="world" data-s="french"><div class="row"><div class="grow"><span class="tag">French · AQA Foundation</span><h2 style="margin-top:6px">${pf.spec} of ${pf.specTotal} spec points</h2></div><b class="gold" style="font-family:var(--display);font-size:22px">${pf.pct}%</b></div>
+          <div class="bar"><i style="width:${pf.pct}%"></i></div><p class="dim small" style="margin-top:8px">${pf.done} of ${pf.total} missions · ${MU.rankOf(s.sxp.french || 0)[0]} rank · Highest grade cleared ${pf.top}</p></button>` : ''}
         <button class="panel tap" data-a="tab" data-t="season"><div class="row"><div class="grow"><span class="tag">Season 1</span><h2 style="margin-top:6px">Tier ${tier}</h2></div><span class="dim small">${MU.XP_PER_TIER - inTier} XP to next</span></div><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></button>
       </div>
       ${label('Tools')}<div class="row">${S().timer ? btn('openTimer', 'Focus on — stop?', { cls: 'line', ic: 'clock' }) : btn('startTimer', 'Focus 25', { cls: 'line', ic: 'clock' })}${btn('breakRoom', 'Break room', { cls: 'line', ic: 'wind' })}</div>`;
@@ -89,7 +94,7 @@
     return `<div class="stack"><div class="row"><button class="iconbtn" data-a="tab" data-t="map">${icon('left', 18)}</button><span class="tag">${esc(s.board)}</span></div>
       <div class="panel hero deco"><div class="row"><div style="width:96px">${MU.planet3d(s, true)}</div><div class="grow"><h1>${esc(s.planet)}</h1><p class="dim">${esc(s.name)}</p></div></div>
         <div class="spacer"></div><div class="row"><span class="grow small">${ps.spec} of ${ps.specTotal} specification points</span><b class="gold">${ps.pct}%</b></div><div class="bar"><i style="width:${ps.pct}%"></i></div>
-        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade 9 — every point in the specification is on it.</p></div>${MU.PAPERS_BY[sid] ? MU.examHall(sid) : ''}</div>${regions}`;
+        <p class="dim small" style="margin-top:8px">${ps.done} of ${ps.total} missions. The path climbs from grade 1 to grade ${sid === 'french' ? '5 (the top Foundation grade)' : '9'} — every point in the specification is on it.</p></div>${MU.PAPERS_BY[sid] ? MU.examHall(sid) : ''}</div>${regions}`;
   };
 
 
@@ -98,7 +103,7 @@
   /* ---------- reading extracts (English) and model answers ---------- */
   MU.extract = (text, from, title) => { if (!text) return ''; const n0 = from == null ? 1 : from;
     return `<div class="extract">${title ? `<div class="xt">${esc(title)}</div>` : ''}${String(text).split('\n').map((l, i) => `<div class="xl">${n0 ? `<i>${n0 + i}</i>` : ''}<span>${esc(l)}</span></div>`).join('')}</div>`; };
-  MU.models = (ms) => (ms || []).map(m => `<div class="panel model"><span class="tag">${esc(m.label)}</span><p class="mtext">${esc(m.text)}</p>${m.why ? `<p class="small"><b class="gold">Why it scores:</b> ${esc(m.why)}</p>` : ''}</div>`).join('');
+  MU.models = (ms) => (ms || []).map((m, i) => `<div class="panel model"><span class="tag">${esc(m.label)}</span><p class="mtext" ${m.fr ? 'lang="fr"' : ''}>${esc(m.text)}</p>${m.fr ? `<div class="row" style="margin:6px 0">${btn('sayModelN', 'Hear it', { cls: 'sm line', ic: 'sound', data: `data-k="${i}"` })}${btn('sayModelN', 'Slow', { cls: 'sm line', data: `data-k="${i}" data-slow="1"` })}</div>` : ''}${m.why ? `<p class="small"><b class="gold">Why it scores:</b> ${esc(m.why)}</p>` : ''}</div>`).join('');
 
   MU.ansInner = (o, live) => { const s = o.input || '', c = o.caret == null ? s.length : Math.min(o.caret, s.length); const car = live ? '<i class="caret"></i>' : '';
     if (!s) return `${car}<span class="ph">Enter answer</span>`;
@@ -135,7 +140,7 @@
     return `<div class="label">Exam hall</div><div class="panel deco"><div class="row">${icon('pen', 26)}<div class="grow"><h3 style="margin:0">Mock paper</h3><p class="dim small">12 exam-style questions from every mission you've cleared, with marks. Aim for about a minute per mark.</p></div></div>
       ${done >= 3 || S().testUnlock ? btn('mockPaper', 'Sit a mock paper', { ic: 'play', data: `data-s="${sid}"` }) : `<p class="small gold">Clear ${3 - done} more mission${3 - done > 1 ? 's' : ''} to unlock.</p>`}
       ${mocks.length ? `<p class="dim small" style="margin-top:8px">${mocks.length} sat · best ${best}% · last ${mocks[mocks.length - 1].marks}/${mocks[mocks.length - 1].of} marks</p>` : ''}</div>
-      <button class="panel tap" data-a="papers" data-s="${sid}"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real ${sid === 'cs' ? 'OCR' : sid === 'englang' ? 'AQA' : 'Edexcel'} papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>${sid === 'englang' ? `<button class="panel tap" data-a="writeHub"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">Writing studio</h3><p class="dim small">Timed Question 5 practice: plan, write against the clock, then mark yourself.</p></div>${icon('right', 18)}</div></button>` : ''}`; };
+      <button class="panel tap" data-a="papers" data-s="${sid}"><div class="row">${icon('book', 26)}<div class="grow"><h3 style="margin:0">Past-paper vault</h3><p class="dim small">Real ${sid === 'cs' ? 'OCR' : sid === 'englang' || sid === 'french' ? 'AQA' : 'Edexcel'} papers and mark schemes, opened inside the app.</p></div>${icon('right', 18)}</div></button>${sid === 'french' ? `<button class="panel tap" data-a="writeHub" data-s="french"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">Writing studio</h3><p class="dim small">Timed Paper 4 practice: photo sentences, 50 words, translation, 90 words. Then mark yourself.</p></div>${icon('right', 18)}</div></button>` : ''}${sid === 'englang' ? `<button class="panel tap" data-a="writeHub"><div class="row">${icon('clock', 26)}<div class="grow"><h3 style="margin:0">Writing studio</h3><p class="dim small">Timed Question 5 practice: plan, write against the clock, then mark yourself.</p></div>${icon('right', 18)}</div></button>` : ''}`; };
   MU.PAPERS_BY = { maths: MU.PAPERS, cs: [
     { name: 'Paper 1 · Computer systems', note: 'Every OCR J277/01 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-1/', embed: true },
     { name: 'Paper 2 · Algorithms & programming', note: 'Every OCR J277/02 paper with mark schemes', url: 'https://www.physicsandmathstutor.com/past-papers/gcse-computer-science/ocr-paper-2/', embed: true },
@@ -157,7 +162,9 @@
     { name: 'AQA: the 2026 changes', note: 'What changed in the questions from summer 2026 (opens separately)', url: 'https://www.aqa.org.uk/english-language-changes', embed: false },
     { name: 'AQA 8700 assessment resources', note: 'Official papers, mark schemes and the 2026 sample papers (opens separately)', url: 'https://www.aqa.org.uk/subjects/english/gcse/english-8700/assessment-resources', embed: false }
   ];
+  MU.PAPERS_BY.french = (window.FRQ && window.FRQ.PAPERS) || [];
   const PAPER_INFO = {
+    french: { tag: 'AQA 8652 · Foundation', about: 'Four papers, each 25%: Listening (35 min, 40 marks, includes dictation), Speaking (7–9 min + 15 min prep, 50 marks), Reading (45 min, 50 marks, includes translation into English) and Writing (1 h 10, 50 marks). All at Foundation tier: grades 1–5.', how: 'these are AQA\'s official sample papers for the new 8652 exam. Do one paper with a timer, mark it with the mark scheme, then redo the missions for every question you dropped marks on. Old 8658 papers are a different format — don\'t use them as a model.', cr: 'Papers © AQA, opened from aqa.org.uk.' },
     maths: { tag: 'Edexcel 1MA1 · Higher', about: 'Three papers in the real exam, 80 marks each, 1 hour 30 minutes. Paper 1 has no calculator.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © Pearson Edexcel, hosted by the sites shown.' },
     cs: { tag: 'OCR J277', about: 'Two papers in the real exam, 80 marks each, 1 hour 30 minutes. No calculator. Paper 2 Section B is programming, written in OCR Exam Reference Language or a high-level language.', how: 'do a paper with a timer, then mark it with the mark scheme. Write down every topic you dropped marks on and do that mission again.', cr: 'Papers © OCR, hosted by the sites shown.' },
     englang: { tag: 'AQA 8700', about: 'Two papers, each 1 hour 45 minutes and 80 marks (50% each). Paper 1: one fiction extract + creative writing. Paper 2: two non-fiction texts (19th century + modern) + viewpoint writing.', how: 'past papers before 2026 still work for practice — but on Paper 1, Q1 is now four multiple-choice questions, Q3 names one effect, Q4 has no "student", and Q5 narrative is often a story opening. Do Q5 in the Writing studio, then mark it.', cr: 'Papers © AQA, hosted by the sites shown.' },
@@ -178,7 +185,7 @@
       <p class="dim small center">Warm-up · Learn · each video then its quiz · Key cards · Flashcards · Exam questions</p>
       <div class="row">${btn('speed', 'Time trial', { cls: 'line', ic: 'bolt', data: `data-id="${tid}"` })}${btn('flashOnly', 'Flashcards', { cls: 'line', ic: 'cards', data: `data-id="${tid}"` })}</div>
       <div class="row">${MU.learnFor(tid) ? btn('learnOnly', 'Learn', { cls: 'line', ic: 'book', data: `data-id="${tid}"` }) : ''}${btn('cardsOnly', 'Key cards', { cls: 'line', ic: 'book', data: `data-id="${tid}"` })}${btn('practice', 'Practice', { cls: 'line', ic: 'pen', data: `data-id="${tid}"` })}</div>
-      ${t.writing ? btn('writeHub', 'Timed writing · Writing studio', { cls: 'line', ic: 'clock', data: `data-p="${t.writing}"` }) : ''}
+      ${t.writing ? btn('writeHub', 'Timed writing · Writing studio', { cls: 'line', ic: 'clock', data: ft.sid === 'french' ? 'data-s="french"' : `data-p="${t.writing}"` }) : ''}
       <p class="dim small center">Time-trial record: ${S().ghosts[tid] || 0}</p>
       ${t.sources ? `<div class="label">Exam practice</div><p class="dim small">Real exam questions on these sites — they open right here in the app (needs internet).</p>${MU.srcList(t.sources)}` : ''}</div>`;
   };
@@ -188,6 +195,14 @@
     ${['4', '5', '6'].map(k => `<button data-a="${a}" data-k="${k}">${k}</button>`).join('')}<button class="go" data-a="${go}">${go === 'submit' ? 'Check' : 'Go'}</button>
     ${['1', '2', '3'].map(k => `<button data-a="${a}" data-k="${k}">${k}</button>`).join('')}<button data-a="${a}" data-k="-">−</button><button data-a="${a}" data-k="0">0</button><button data-a="${a}" data-k=".">.</button></div>`;
   MU.pad = pad;
+  /* ---------- French: accent keys, audio buttons, typed and self-marked answers ---------- */
+  const ACC = ['é', 'è', 'ê', 'à', 'â', 'ç', 'î', 'ô', 'û', 'ù', 'ë', 'ï', 'œ'];
+  MU.accentBar = () => `<div class="accbar">${ACC.map(c => `<button class="acc" data-a="acc" data-c="${c}" tabindex="-1" aria-label="Type ${c}">${c}</button>`).join('')}</div>`;
+  MU.sayBar = (q, revealed, peek) => !q.say ? '' : `<div class="saybar"><button class="btn sm" data-a="sayQ">${icon('sound', 18)}<span>Play</span></button><button class="btn sm line" data-a="sayQ" data-slow="1">${icon('sound', 16)}<span>Slow</span></button>${q.hide && !revealed ? (peek ? `<span class="peek">${esc(q.say)}</span>` : `<button class="btn sm line" data-a="peekQ"><span>Show the words</span></button>`) : ''}</div>`;
+  MU.txtInput = (o, go) => `<input id="txtin" class="txtin" type="text" lang="fr" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" enterkeyhint="go" placeholder="Type your answer…" value="${esc(o.input || '')}" data-go="${go}">${MU.accentBar()}`;
+  MU.selfModel = (q) => `<div class="panel model"><span class="tag">Model answer</span><p class="mtext" lang="fr">${esc(q.answer)}</p>${q.points && q.points.length ? `<p class="small gold" style="margin-top:8px">Check you have:</p><ul class="pts">${q.points.map(x => `<li>${esc(x)}</li>`).join('')}</ul>` : ''}${q.say ? '' : `<button class="btn sm line" data-a="sayModel">${icon('sound', 16)}<span>Hear it</span></button>`}</div>`;
+  MU.diffHtml = (input, target) => !window.FRQ ? '' : `<p class="diff">${window.FRQ.diffWords(input, target).map(([w, k]) => `<span class="w${k}">${esc(w)}</span>`).join(' ')}</p><p class="tiny dim">Green: right · gold: accent to fix · red: missed or wrong</p>`;
+
   MU.missionBar = () => { const M = UI.mission; if (!M) return '';
     return `<div class="row"><button class="iconbtn" data-a="quitMission" aria-label="Leave mission">${icon('x', 18)}</button><div class="steps grow">${M.steps.map((s, i) => `<i class="${i < M.step ? 'done' : i === M.step ? 'now' : ''}"></i>`).join('')}</div></div>`; };
   MU.quizScreen = () => {
@@ -198,15 +213,19 @@
     let body;
     if (q.type === 'mc') body = `<div class="opts">${q.options.map((o, k) => { let c = ''; if (Q.revealed) { if (o === q.answer) c = 'right'; else if (o === Q.picked) c = 'wrong'; }
       return `<button class="opt ${c}" data-a="pick" data-k="${k}" ${Q.revealed ? 'disabled' : ''}><span class="k"><span>${'ABCD'[k]}</span></span>${esc(o)}</button>`; }).join('')}</div>`;
+    else if (q.type === 'txt') body = Q.revealed ? `<div class="ansbox txt ${Q.lastOk ? 'right' : 'wrong'}" lang="fr">${esc(Q.input || '')}</div>` : `${MU.txtInput(Q, 'submit')}${btn('submit', 'Check', { ic: 'right' })}`;
+    else if (q.type === 'self') body = !Q.selfShown ? `<textarea id="selfin" class="wtext selfin" lang="fr" spellcheck="false" autocapitalize="sentences" placeholder="Write your answer here — or say it out loud, then reveal.">${esc(Q.input || '')}</textarea>${btn('selfShow', 'Show the model answer', { ic: 'right' })}`
+      : `${Q.input ? `<div class="panel small"><span class="tag">Yours</span><p class="mtext" lang="fr" style="white-space:pre-wrap">${esc(Q.input)}</p></div>` : ''}${MU.selfModel(q)}${Q.revealed ? '' : `<p class="small dim center">Be honest — would an examiner give you the marks?</p><div class="row">${btn('selfNot', 'Not yet', { cls: 'line' })}${btn('selfGot', 'Got it', { cls: 'teal', ic: 'check' })}</div>`}`;
     else body = `<div class="ansbox ${Q.revealed ? (Q.lastOk ? 'right' : 'wrong') : ''}" id="ansbox">${MU.ansInner(Q, !Q.revealed)}</div>${Q.revealed ? '' : pad('key', 'submit')}`;
     let verdict = '';
     if (Q.revealed) { const ok = Q.lastOk;
       verdict = `<div class="verdict ${ok ? 'ok' : 'no'} pop"><h3>${icon(ok ? 'check' : 'x', 18)}${ok ? MU.pick(['Correct', 'Precise', 'Locked in', 'Exactly right']) : 'Not quite'}</h3>
-        ${ok ? '' : `<p>Answer: <b>${esc(q.type === 'num' ? MU.showNum(q.answer) : q.answer)}</b></p>`}<ol class="why">${q.explain.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>
+        ${q.type === 'txt' && ok && Q.chk && Q.chk.accent ? `<p>Right — now fix the accents: <b lang="fr">${esc(q.answer)}</b></p>` : ''}
+        ${ok || q.type === 'self' ? '' : `<p>Answer: <b ${q.type === 'txt' ? 'lang="fr"' : ''}>${esc(q.type === 'num' ? MU.showNum(q.answer) : q.answer)}</b></p>`}${q.type === 'txt' && !ok && Q.input && /\s/.test(q.answer) ? MU.diffHtml(Q.input, q.answer) : ''}<ol class="why">${q.explain.map(x => `<li>${esc(x)}</li>`).join('')}</ol></div>
         ${btn('nextQ', Q.i + 1 < n ? 'Continue' : 'Finish', { cls: ok ? '' : 'line', ic: 'right' })}`; }
     return `<div class="stack">${head}${bossBar}
       <div class="row"><span class="tag">${esc(Q.title)}</span>${marks}<div class="grow"></div>${Q.swappable && !Q.revealed ? `<button class="iconbtn" data-a="swap" aria-label="Swap activity">${icon('swap', 18)}</button>` : ''}<button class="iconbtn" data-a="speakQ" aria-label="Read aloud">${icon('sound', 18)}</button></div>
-      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext">${esc(q.q)}</div>${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}${verdict}</div>`;
+      ${Q.note && Q.i === 0 && !Q.revealed ? `<p class="dim small">${esc(Q.note)}</p>` : ''}<div class="qtext${q.sid === 'french' ? ' fr' : ''}">${esc(q.q)}</div>${MU.sayBar(q, Q.revealed, Q.peek)}${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}${verdict}</div>`;
   };
 
   /* ---------- summary ---------- */
@@ -240,10 +259,11 @@
   /* ---------- time trial ---------- */
   MU.speedScreen = () => { const P = UI.speed, q = P.q, t = MU.findTopic(P.tid).t, ghost = S().ghosts[P.tid] || 0;
     const body = q.type === 'mc' ? `<div class="opts">${q.options.map((o, k) => `<button class="opt" data-a="spPick" data-k="${k}"><span class="k"><span>${'ABCD'[k]}</span></span>${esc(o)}</button>`).join('')}</div>`
+      : q.type === 'txt' ? `${MU.txtInput(P, 'spGo')}${btn('spGo', 'Go', { ic: 'right' })}`
       : `<div class="ansbox" id="ansbox">${MU.ansInner(P, true)}</div>${pad('spKey', 'spGo')}`;
     return `<div class="stack">${P.mission ? MU.missionBar() : `<div class="row"><button class="iconbtn" data-a="quitSpeed">${icon('x', 18)}</button><span class="tag teal">Time trial · ${esc(t.title)}</span></div>`}
       <div class="stats"><div><b id="spS">${P.score}</b><span>Score</span></div><div><b id="spT">60</b><span>Seconds</span></div><div><b>${ghost}</b><span>Record</span></div></div>
-      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}</div>`; };
+      <div class="qtext ${P.flash || ''}">${esc(q.q)}</div>${MU.sayBar(q, false, P.peek)}${MU.extract(q.text, q.textFrom, q.textTitle)}${q.code ? `<pre class="code">${esc(q.code)}</pre>` : ''}${body}</div>`; };
 
   /* ---------- boss ---------- */
   MU.bossIntroScreen = (rid) => { const R = MU.regionById(rid), r = R.r;
@@ -282,7 +302,7 @@
       <div class="panel hero deco" style="margin-top:12px"><div class="fan"></div><span class="tag">Season 1 · ends at your exams</span><h1 style="margin-top:8px">Tier ${tier} <span class="dim" style="font-size:16px">/ ${MU.MAX_TIER}</span></h1><p class="dim">${MU.XP_PER_TIER - inTier} XP to tier ${Math.min(MU.MAX_TIER, tier + 1)}</p><div class="bar"><i style="width:${Math.round(100 * inTier / MU.XP_PER_TIER)}%"></i></div></div>
       ${label('Rewards')}<div class="track">${tiers.join('')}</div>
       ${label('Earning XP')}<div class="panel small">Every question attempted <b class="gold">+2</b> · every correct answer <b class="gold">+5</b> · mission cleared <b class="gold">+120</b> · guardian defeated <b class="gold">+250</b> · completed focus session <b class="gold">+30</b></div>
-      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p><h2 style="margin-top:10px">Computer Science: ${MU.rankOf(s.sxp.cs || 0)[0]}</h2><p class="dim small">${s.sxp.cs || 0} XP</p><h2 style="margin-top:10px">English Language: ${MU.rankOf(s.sxp.englang || 0)[0]}</h2><p class="dim small">${s.sxp.englang || 0} XP</p></div>`; };
+      ${label('Rank')}<div class="panel"><p class="small dim">${MU.RANKS.map(r => `${r[0]}${r[1] ? ` ${r[1]}` : ''}`).join(' → ')}</p><h2>Maths: ${rk[0]}</h2><p class="dim small">${s.sxp.maths || 0} XP</p><h2 style="margin-top:10px">Computer Science: ${MU.rankOf(s.sxp.cs || 0)[0]}</h2><p class="dim small">${s.sxp.cs || 0} XP</p><h2 style="margin-top:10px">English Language: ${MU.rankOf(s.sxp.englang || 0)[0]}</h2><p class="dim small">${s.sxp.englang || 0} XP</p><h2 style="margin-top:10px">French: ${MU.rankOf(s.sxp.french || 0)[0]}</h2><p class="dim small">${s.sxp.french || 0} XP</p></div>`; };
 
   /* ---------- break room ---------- */
   MU.breakScreen = () => { const B = UI.brk;
@@ -299,9 +319,34 @@
   const mmss = (ms) => { const l = Math.max(0, Math.ceil(ms / 1000)); return `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`; };
   MU.wordCount = (t) => (String(t || '').trim().match(/\S+/g) || []).length;
   const lvl = (m, of) => { const q = of / 4; return m === 0 ? 'Nothing yet' : `Level ${Math.min(4, Math.ceil(m / q))}`; };
-  MU.writeScreen = () => { const W = UI.write, tasks = window.ENG_TASKS || [], C = window.ENG_CHECK;
+  MU.frWriteScreen = () => { const W = UI.write, tasks = window.FR_TASKS || [];
+    const back = `<div class="row"><button class="iconbtn" data-a="${W.stage === 'hub' ? 'writeExit' : 'writeHub'}" data-s="french" aria-label="Back">${icon('left', 18)}</button><span class="tag">Writing studio · Paper 4</span></div>`;
+    if (W.stage === 'hub') { const hist = (S().writes || []).filter(h => h.sid === 'french').slice(-8).reverse(), d = S().wdraft && S().wdraft.sid === 'french' ? S().wdraft : null;
+      const groups = Array.from(new Set(tasks.map(t => t.group)));
+      return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">1 h 10 · 50 marks</span><h1 style="margin-top:8px">Writing studio</h1><p class="dim">Every Paper 4 task, timed. Plan, write, then mark yourself against the checklist. Spellcheck is off, like the exam.</p></div>
+        ${d ? `<button class="panel tap" data-a="writeResume"><span class="tag teal">Draft saved</span><h3 style="margin-top:6px">Resume: ${esc((tasks.find(t => t.id === d.id) || {}).title || 'your draft')}</h3><p class="dim small">${MU.wordCount(d.text)} words so far</p></button>` : ''}
+        ${groups.map(g => `${label(g)}<div class="stack">${tasks.filter(t => t.group === g).map(t => `<button class="panel tap" data-a="writePick" data-id="${t.id}" data-s="french"><div class="row"><div class="grow"><span class="tag">${esc(t.kind)} · ${t.mins} min</span><h3 style="margin-top:6px">${esc(t.title)}</h3></div>${icon('right', 18)}</div></button>`).join('')}</div>`).join('')}
+        ${hist.length ? `${label('Your scores')}<div class="panel small">${hist.map(h => `<div class="row whist"><span class="grow">${esc(h.title)} <span class="dim">· ${esc(h.d)} · ${h.words} words</span></span><b class="gold">${h.got}/${h.of}</b></div>`).join('')}</div>` : ''}</div>`; }
+    const T = tasks.find(t => t.id === W.id);
+    const prompt = `<div class="panel"><span class="tag">${esc(T.kind)} · ${T.marks} marks</span><p class="wprompt" ${T.frPrompt ? 'lang="fr"' : ''}>${esc(T.prompt)}</p>${T.bullets ? `<ul class="pts" lang="fr">${T.bullets.map(b => `<li>${esc(b)}</li>`).join('')}</ul>` : ''}${T.en ? `<p class="dim small">${esc(T.en)}</p>` : ''}<p class="dim tiny">Task written for this app, in the style of AQA 8652 Paper 4.</p></div>`;
+    if (W.stage === 'plan') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 1 · Plan</div></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>${prompt}
+      ${T.plan.map((p, i) => `<label class="wlab">${esc(p)}<textarea class="wplan" data-k="${i}" rows="2" lang="fr">${esc(W.plan[i] || '')}</textarea></label>`).join('')}
+      ${btn('writeGo', `Start writing · ${T.mins} minutes`, { ic: 'play' })}</div>`;
+    if (W.stage === 'write') return `<div class="stack">${back}<div class="row"><div class="grow"><div class="kicker">Step 2 · Write</div><span class="dim small"><span id="wWC">${MU.wordCount(W.text)}</span> words${T.words ? ` · aim for about ${T.words}` : ''}</span></div><span class="chip timer" id="wT">${mmss(W.end - Date.now())}</span></div>
+      ${prompt}<details class="panel small"><summary class="gold">Your plan</summary>${T.plan.map((p, i) => W.plan[i] ? `<p><b>${esc(p)}:</b> ${esc(W.plan[i])}</p>` : '').join('') || '<p class="dim">No plan written.</p>'}</details>
+      <textarea id="wtext" class="wtext" lang="fr" placeholder="Écris ici…" spellcheck="false" autocapitalize="sentences">${esc(W.text || '')}</textarea>${MU.accentBar()}
+      <p class="dim tiny center">Spellcheck is off, like the real exam. Your draft saves as you type.</p>${btn('writeMark', 'Finished — mark it', { ic: 'right' })}</div>`;
+    if (W.stage === 'mark') { const got = T.check.reduce((a, c, i) => a + (W.tick['c' + i] ? c[1] : 0), 0);
+      return `<div class="stack">${back}<div class="kicker">Step 3 · Mark yourself</div><p class="dim small">Read your answer again first. Tick only what is really there. Then compare with the model.</p>
+        <details class="panel small" open><summary class="gold">Your writing (${MU.wordCount(W.text)} words)</summary><p class="mtext" lang="fr" style="white-space:pre-wrap">${esc(W.text || '')}</p></details>
+        <details class="panel small"><summary class="gold">Model answer</summary><p class="mtext" lang="fr" style="white-space:pre-wrap">${esc(T.model)}</p>${T.modelEn ? `<p class="dim small">${esc(T.modelEn)}</p>` : ''}</details>
+        ${label('Checklist')}<div class="stack">${T.check.map((c, i) => `<button class="check ${W.tick['c' + i] ? 'on' : ''}" data-a="writeTick" data-k="c${i}"><span class="box">${W.tick['c' + i] ? icon('check', 14) : ''}</span><span class="grow">${esc(c[0])}</span><b>${c[1]}</b></button>`).join('')}</div>
+        <div class="stats"><div><b>${got}/${T.marks}</b><span>Your mark</span></div><div><b>${MU.wordCount(W.text)}</b><span>Words</span></div><div><b>${T.kind}</b><span>Task</span></div></div>
+        ${btn('writeSave', 'Save my score', { ic: 'check' })}</div>`; }
+    return ''; };
+  MU.writeScreen = () => { if (UI.write && UI.write.sid === 'french') return MU.frWriteScreen(); const W = UI.write, tasks = window.ENG_TASKS || [], C = window.ENG_CHECK;
     const back = `<div class="row"><button class="iconbtn" data-a="${W.stage === 'hub' ? 'writeExit' : 'writeHub'}" aria-label="Back">${icon('left', 18)}</button><span class="tag">Writing studio · Question 5</span></div>`;
-    if (W.stage === 'hub') { const hist = (S().writes || []).slice(-8).reverse(), d = S().wdraft;
+    if (W.stage === 'hub') { const hist = (S().writes || []).filter(h => h.sid !== 'french').slice(-8).reverse(), d = S().wdraft && S().wdraft.sid !== 'french' ? S().wdraft : null;
       const list = (p) => tasks.filter(t => t.paper === p).map(t => `<button class="panel tap" data-a="writePick" data-id="${t.id}"><div class="row"><div class="grow"><span class="tag">${esc(t.kind)}</span><h3 style="margin-top:6px">${esc(t.title)}</h3></div>${icon('right', 18)}</div></button>`).join('');
       return `<div class="stack">${back}<div class="panel hero deco"><div class="fan"></div><span class="tag">45 minutes · 40 marks</span><h1 style="margin-top:8px">Writing studio</h1><p class="dim">Plan for 5 minutes, write for 35, check for 5. Then mark yourself honestly against the checklist.</p></div>
         ${d ? `<button class="panel tap" data-a="writeResume"><span class="tag teal">Draft saved</span><h3 style="margin-top:6px">Resume: ${esc((tasks.find(t => t.id === d.id) || {}).title || 'your draft')}</h3><p class="dim small">${MU.wordCount(d.text)} words so far</p></button>` : ''}

@@ -20,3 +20,20 @@ details.panel summary { cursor: pointer; font-weight: 700; } details.panel[open]
 .check.on { border-color: var(--teal); background: rgba(95,212,200,.08); } .check.on .box { background: var(--teal); border-color: var(--teal); }
 .check b { color: var(--gold); font-variant-numeric: tabular-nums; }
 .whist { padding: 6px 0; border-bottom: 1px solid var(--line2); } .whist:last-child { border-bottom: 0; }
+
+/* ---------- Lumière (French): typed answers, accent keys, audio ---------- */
+.txtin { width: 100%; min-height: 58px; padding: 12px 14px; font-family: var(--serif); font-size: 21px; color: var(--text); background: rgba(7,7,13,.85); border: 1px solid var(--line); clip-path: var(--cut-sm); outline: none; }
+.txtin:focus { border-color: var(--gold); }
+.ansbox.txt { font-family: var(--serif); font-size: 21px; letter-spacing: 0; font-weight: 600; padding: 10px 14px; text-align: center; }
+.accbar { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 4px; }
+.acc { min-width: 40px; height: 40px; font-family: var(--serif); font-size: 19px; color: var(--gold); background: rgba(13,14,25,.88); border: 1px solid var(--line2); border-radius: 8px; }
+.acc:active { background: rgba(231,195,109,.18); }
+.saybar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 4px 0 8px; }
+.saybar .btn { width: auto; }
+.saybar .peek { font-family: var(--serif); font-size: 19px; color: var(--gold); }
+.diff { font-family: var(--serif); font-size: 18px; line-height: 1.6; margin: 6px 0 2px; }
+.diff .wy { color: var(--ok); } .diff .wa { color: var(--gold); text-decoration: underline dotted; } .diff .wn { color: var(--bad); text-decoration: underline; }
+.pts { margin: 4px 0 6px 18px; padding: 0; } .pts li { margin: 3px 0; }
+.wtext.selfin { min-height: 120px; }
+[lang="fr"].mtext { font-family: var(--serif); }
+.qtext.fr { white-space: pre-line; }

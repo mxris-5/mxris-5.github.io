@@ -8,7 +8,8 @@
   const restartTick = (ms) => { clearInterval(tickHandle); tickHandle = ms ? setInterval(tick, ms) : (S().timer ? setInterval(tick, 1000) : null); };
 
   /* ---------- quiz engine ---------- */
-  const startQuiz = (o) => { UI.quiz = Object.assign({ i: 0, input: '', picked: null, revealed: false, score: 0, results: [] }, o); UI.view = 'quiz'; render(); window.scrollTo(0, 0); };
+  const autoSay = (q) => { if (q && q.say && MU.speakFr) setTimeout(() => MU.speakFr(q.say), 250); };
+  const startQuiz = (o) => { UI.quiz = Object.assign({ i: 0, input: '', picked: null, revealed: false, score: 0, results: [] }, o); UI.view = 'quiz'; render(); window.scrollTo(0, 0); autoSay(UI.quiz.qs[0]); };
   const reveal = (ok) => { const Q = UI.quiz, q = Q.qs[Q.i]; Q.revealed = true; Q.lastOk = ok; if (ok) Q.score++;
     Q.results.push({ ok, q }); MU.record(q, ok); ok ? MU.SFX.right() : MU.SFX.wrong(); MU.save(); render();
     if (!ok) { const el = document.querySelector('.qtext'); if (el) el.classList.add('shake'); } };
@@ -71,10 +72,10 @@
   const startFlash = (tid, mission) => { const t = MU.findTopic(tid).t; UI.flash = { tid, queue: MU.shuffle(t.flash.map((_, i) => i)), on: false, got: 0, total: t.flash.length, mission }; UI.view = 'flash'; render(); };
 
   /* ---------- time trial ---------- */
-  const startSpeed = (tid, mission) => { UI.speed = { tid, end: Date.now() + 60000, score: 0, q: MU.buildSet([tid], 1, [1, 2])[0], input: '', mission }; UI.view = 'speed'; render(); restartTick(250); };
+  const startSpeed = (tid, mission) => { UI.speed = { tid, end: Date.now() + 60000, score: 0, q: MU.buildSet([tid], 1, [1, 2])[0], input: '', mission }; UI.view = 'speed'; render(); restartTick(250); autoSay(UI.speed.q); };
   const speedAnswer = (ok) => { const P = UI.speed; MU.record(P.q, ok);
-    if (ok) { P.score++; MU.SFX.right(); P.flash = 'pop'; } else { MU.SFX.wrong(); P.flash = 'shake'; MU.toast(`Answer: ${P.q.type === 'num' ? MU.showNum(P.q.answer) : P.q.answer}`); }
-    P.q = MU.buildSet([P.tid], 1, [1, 2])[0]; P.input = ''; P.caret = null; render(); };
+    if (ok) { P.score++; MU.SFX.right(); P.flash = 'pop'; if (ok === 'accent') MU.toast(`Accents: ${P.q.answer}`); } else { MU.SFX.wrong(); P.flash = 'shake'; MU.toast(`Answer: ${P.q.type === 'num' ? MU.showNum(P.q.answer) : P.q.answer}`); }
+    P.q = MU.buildSet([P.tid], 1, [1, 2])[0]; P.input = ''; P.caret = null; P.peek = false; render(); focusTxt(); autoSay(P.q); };
   const stopSpeed = () => { UI.speed = null; restartTick(); };
   const speedEnd = () => { const P = UI.speed; stopSpeed(); const ghost = S().ghosts[P.tid] || 0, beat = P.score > ghost; if (beat) S().ghosts[P.tid] = P.score;
     const coins = P.score * 2 + (beat ? 20 : 0), xp = P.score * 4 + 10; MU.addCoins(coins); MU.addXP(xp, MU.findTopic(P.tid).sid); MU.save();
@@ -99,7 +100,7 @@
     if (UI.brk && UI.brk.end) { const l = left(UI.brk.end); set('brkT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.brk.over) { UI.brk.over = true; endGame(true); render(); MU.toast('Break over — back to it'); } }
     if (UI.game) { const l = left(UI.game.end); set('gT', l); if (l <= 0) endGame(); }
     if (UI.view === 'write' && UI.write && UI.write.end) { const W = UI.write, l = left(W.end); set('wT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
-      if (W.stage === 'write' && l <= 300 && !W.warned) { W.warned = true; MU.toast('5 minutes left — stop and check your punctuation'); }
+      if (W.stage === 'write' && l <= (W.sid === 'french' ? 120 : 300) && !W.warned) { W.warned = true; MU.toast(W.sid === 'french' ? '2 minutes left — check verb endings, accents and genders' : '5 minutes left — stop and check your punctuation'); }
       if (l <= 0 && !W.over) { W.over = true; MU.SFX.win(); MU.toast(W.stage === 'plan' ? 'Planning time is up — start writing' : 'Time! Finish your sentence, then mark it'); } }
     if (S().timer) { const l = left(S().timer.end); set('tmr', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
       if (l <= 0) { S().timer = null; MU.save(); MU.SFX.win(); MU.toast('Focus session complete — take a break'); MU.addXP(30, 'maths'); openBreak(); } }
@@ -123,8 +124,10 @@
 
   /* ---------- writing studio: drafts save as you type ---------- */
   let draftT = null;
-  const saveDraft = () => { const W = UI.write; if (!W || !W.id) return; S().wdraft = { id: W.id, stage: W.stage, plan: W.plan, text: W.text, end: W.end, start: W.start, tick: W.tick }; MU.save(); };
-  document.addEventListener('input', (e) => { const W = UI.write; if (!W || UI.view !== 'write') return;
+  const saveDraft = () => { const W = UI.write; if (!W || !W.id) return; S().wdraft = { id: W.id, sid: W.sid, stage: W.stage, plan: W.plan, text: W.text, end: W.end, start: W.start, tick: W.tick }; MU.save(); };
+  const frTask = (W) => W && W.sid === 'french' ? (window.FR_TASKS || []).find(t => t.id === W.id) : null;
+  document.addEventListener('input', (e) => { if (e.target.id === 'txtin' || e.target.id === 'selfin') { const o = UI.view === 'quiz' ? UI.quiz : UI.view === 'speed' ? UI.speed : null; if (o) o.input = e.target.value; return; }
+    const W = UI.write; if (!W || UI.view !== 'write') return;
     if (e.target.id === 'wtext') { W.text = e.target.value; const c = document.getElementById('wWC'); if (c) c.textContent = MU.wordCount(W.text); }
     else if (e.target.classList.contains('wplan')) W.plan[+e.target.dataset.k] = e.target.value; else return;
     clearTimeout(draftT); draftT = setTimeout(saveDraft, 600); });
@@ -147,6 +150,7 @@
     if (S().timer) tick();
     if (UI.tab === 'season' && !v) { const el = document.getElementById('tnow'); if (el) el.scrollIntoView({ inline: 'center', block: 'nearest' }); }
   };
+  const focusTxt = () => { const el = document.getElementById('txtin'); if (el && !('ontouchstart' in window)) try { el.focus(); } catch (e) { } };
   const go = (tab) => { UI.tab = tab; UI.view = null; window.scrollTo(0, 0); render(); };
   const setView = (v, extra) => { Object.assign(UI, extra || {}); UI.view = v; window.scrollTo(0, 0); render(); };
 
@@ -166,6 +170,8 @@
   const activeEntry = () => (UI.view === 'quiz' && UI.quiz && !UI.quiz.revealed) ? UI.quiz : (UI.view === 'speed' && UI.speed) ? UI.speed : null;
   // Number pad: act on finger-down (no tap delay), and ignore the click that follows.
   let padDown = 0;
+  // Accent keys keep the keyboard open (no focus change when tapped)
+  document.addEventListener('mousedown', (e) => { if (e.target.closest('.acc')) e.preventDefault(); });
   document.addEventListener('pointerdown', (e) => {
     const box = e.target.closest('#ansbox'); const o = activeEntry();
     if (box && o) { const ch = e.target.closest('.ch'); let c = (o.input || '').length;
@@ -206,15 +212,23 @@
           stats: [[`${pct}%`, 'Score'], [`+${coins}`, 'Credits'], [`+${xp}`, 'XP']], note: miss.length ? `<b class="gold">Revisit:</b> ${miss.map(MU.esc).join(' · ')}` : 'Full marks on every topic tested.',
           next: 'world', nextData: `data-s="${sid}"`, nextLabel: `Back to ${W.planet}`, alt: ['mockPaper', 'Sit another', `data-s="${sid}"`] }); } }); },
     startMission: (d) => startMission(d.id), missionNext,
-    writeHub: (d) => { UI.write = { stage: 'hub', p: d && d.p ? +d.p : 0 }; restartTick(); setView('write'); },
-    writeExit: () => { UI.write = null; restartTick(); setView('world', { world: 'englang' }); },
-    writePick: (d) => { UI.write = { stage: 'plan', id: d.id, plan: [], text: '', tick: {}, end: Date.now() + 5 * 60000, start: Date.now() }; saveDraft(); restartTick(1000); setView('write'); },
+    writeHub: (d) => { const sid = (d && d.s) || (UI.write && UI.write.sid) || 'englang'; UI.write = { stage: 'hub', p: d && d.p ? +d.p : 0, sid }; restartTick(); setView('write'); },
+    writeExit: () => { const sid = (UI.write && UI.write.sid) || 'englang'; UI.write = null; restartTick(); setView('world', { world: sid }); },
+    writePick: (d) => { const sid = d.s || 'englang', T = sid === 'french' ? (window.FR_TASKS || []).find(t => t.id === d.id) : null;
+      UI.write = { stage: 'plan', id: d.id, sid, plan: [], text: '', tick: {}, end: Date.now() + (T ? T.planMins : 5) * 60000, start: Date.now() }; saveDraft(); restartTick(1000); setView('write'); },
     writeResume: () => { const d = S().wdraft; if (!d) return; UI.write = Object.assign({ plan: [], text: '', tick: {} }, d, { stage: d.stage === 'plan' ? 'plan' : 'write' });
-      if (!UI.write.end || UI.write.end < Date.now()) UI.write.end = Date.now() + (UI.write.stage === 'plan' ? 5 : 40) * 60000; restartTick(1000); setView('write'); },
-    writeGo: () => { const W = UI.write; W.stage = 'write'; W.end = Date.now() + 40 * 60000; W.warned = W.over = false; saveDraft(); restartTick(1000); setView('write'); },
-    writeMark: () => { const W = UI.write; if (MU.wordCount(W.text) < 30) return MU.toast('Write a bit more first — at least a paragraph'); W.stage = 'mark'; W.end = null; saveDraft(); restartTick(); setView('write'); },
+      const FT = frTask(UI.write); if (!UI.write.end || UI.write.end < Date.now()) UI.write.end = Date.now() + (UI.write.stage === 'plan' ? (FT ? FT.planMins : 5) : (FT ? FT.mins : 40)) * 60000; restartTick(1000); setView('write'); },
+    writeGo: () => { const W = UI.write, FT = frTask(W); W.stage = 'write'; W.end = Date.now() + (FT ? FT.mins : 40) * 60000; W.warned = W.over = false; saveDraft(); restartTick(1000); setView('write'); },
+    writeMark: () => { const W = UI.write, FT = frTask(W); if (MU.wordCount(W.text) < (FT ? FT.minWords : 30)) return MU.toast(FT ? `Write at least ${FT.minWords} words first` : 'Write a bit more first — at least a paragraph'); W.stage = 'mark'; W.end = null; saveDraft(); restartTick(); setView('write'); },
     writeTick: (d) => { const W = UI.write; W.tick[d.k] = !W.tick[d.k]; MU.SFX.tap(); const y = window.scrollY; render(); window.scrollTo(0, y); },
-    writeSave: () => { const W = UI.write, C = window.ENG_CHECK, T = (window.ENG_TASKS || []).find(t => t.id === W.id) || {};
+    writeSave: () => { const W = UI.write, FT = frTask(W);
+      if (FT) { const got = FT.check.reduce((a, c, i) => a + (W.tick['c' + i] ? c[1] : 0), 0), words = MU.wordCount(W.text), s = S();
+        s.writes = (s.writes || []).concat([{ d: MU.today(), sid: 'french', id: W.id, title: FT.title, got, of: FT.marks, words }]).slice(-40);
+        s.wdraft = null; const coins = 20 + got * 2, xp = 50; MU.addCoins(coins); MU.addXP(xp, 'french'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+        return summary({ ic: 'pen', kicker: 'Writing saved', title: `${got} / ${FT.marks}`, sub: `${FT.title} · ${words} words`, big: got >= FT.marks * 0.7,
+          stats: [[`${got}/${FT.marks}`, 'Marks'], [words, 'Words'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — that is your target next time. Copy one sentence from the model into your phrase bank.',
+          next: 'writeHub', nextData: 'data-s="french"', nextLabel: 'Back to the Writing studio', alt: ['world', 'Back to Lumière', 'data-s="french"'] }); }
+      const C = window.ENG_CHECK, T = (window.ENG_TASKS || []).find(t => t.id === W.id) || {};
       const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), ao5 = sum('ao5'), ao6 = sum('ao6'), words = MU.wordCount(W.text);
       const s = S(); s.writes = (s.writes || []).concat([{ d: MU.today(), id: W.id, title: T.title, ao5, ao6, words, mins: Math.round((Date.now() - (W.start || Date.now())) / 60000) }]).slice(-40);
       s.wdraft = null; const coins = 30 + Math.round((ao5 + ao6) / 2), xp = 60; MU.addCoins(coins); MU.addXP(xp, 'englang'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
@@ -226,10 +240,21 @@
     quitSpeed: () => { stopSpeed(); setView('topic'); },
     pick: (d) => { const Q = UI.quiz; if (Q.revealed) return; const q = Q.qs[Q.i]; Q.picked = q.options[+d.k]; reveal(Q.picked === q.answer); },
     key: (d) => { const Q = UI.quiz; if (Q && !Q.revealed) typeKey(Q, d.k); },
-    submit: () => { const Q = UI.quiz; if (!Q || Q.revealed) return; if (!Q.input) return MU.toast('Enter an answer first'); reveal(MU.checkNum(Q.input, Q.qs[Q.i].answer)); },
-    nextQ: () => { const Q = UI.quiz; if (Q.i + 1 >= Q.qs.length) return finishQuiz(); Q.i++; Q.input = ''; Q.caret = null; Q.picked = null; Q.revealed = false; render(); window.scrollTo(0, 0); },
+    submit: () => { const Q = UI.quiz; if (!Q || Q.revealed) return; const q = Q.qs[Q.i]; const el = document.getElementById('txtin'); if (el) Q.input = el.value;
+      if (!Q.input || !String(Q.input).trim()) return MU.toast('Enter an answer first');
+      if (q.type === 'txt') { Q.chk = MU.checkFr(Q.input, q); return reveal(Q.chk.ok); } reveal(MU.checkNum(Q.input, q.answer)); },
+    nextQ: () => { const Q = UI.quiz; if (Q.i + 1 >= Q.qs.length) return finishQuiz(); Q.i++; Q.input = ''; Q.caret = null; Q.picked = null; Q.revealed = false; Q.chk = null; Q.selfShown = false; Q.peek = false; render(); window.scrollTo(0, 0); focusTxt(); autoSay(Q.qs[Q.i]); },
+    acc: (d) => { const el = document.getElementById('txtin') || document.getElementById('wtext'); if (!el) return; const a = el.selectionStart == null ? el.value.length : el.selectionStart, b = el.selectionEnd == null ? a : el.selectionEnd;
+      el.value = el.value.slice(0, a) + d.c + el.value.slice(b); try { el.setSelectionRange(a + d.c.length, a + d.c.length); } catch (e) { } el.dispatchEvent(new Event('input', { bubbles: true })); MU.SFX.tap(); },
+    sayQ: (d) => { const o = UI.view === 'speed' ? UI.speed && UI.speed.q : UI.quiz && UI.quiz.qs[UI.quiz.i]; if (o && o.say) MU.speakFr(o.say, d && d.slow); },
+    peekQ: () => { const o = UI.view === 'speed' ? UI.speed : UI.quiz; if (!o) return; o.peek = true; const el = document.getElementById('txtin'); if (el) o.input = el.value; render(); },
+    sayModel: () => { const q = UI.quiz && UI.quiz.qs[UI.quiz.i]; if (q) MU.speakFr(q.answer); },
+    sayModelN: (d) => { const L = UI.learn && MU.learnFor(UI.learn.tid); const m = L && L.models && L.models[+d.k]; if (m) MU.speakFr(m.text, d.slow); },
+    selfShow: () => { const Q = UI.quiz; if (!Q) return; const el = document.getElementById('selfin'); if (el) Q.input = el.value; Q.selfShown = true; render(); },
+    selfGot: () => { const Q = UI.quiz; if (Q && !Q.revealed) reveal(true); },
+    selfNot: () => { const Q = UI.quiz; if (Q && !Q.revealed) reveal(false); },
     quitQuiz: () => { const Q = UI.quiz; UI.quiz = null; if (Q && Q.results.length) { MU.addXP(Q.results.length * 2, Q.sid || 'maths'); MU.save(); } go(UI.tab); },
-    speakQ: () => { const q = UI.quiz.qs[UI.quiz.i]; MU.speak(q.q + (q.options ? '. Options: ' + q.options.join('. ') : '')); },
+    speakQ: () => { const q = UI.quiz.qs[UI.quiz.i]; if (q.say && q.sid === 'french') return MU.speakFr(q.say); MU.speak(q.q + (q.options ? '. Options: ' + q.options.join('. ') : '')); },
     swap: () => { const M = UI.mission; if (!M) return; UI.quiz = null; if (Math.random() < 0.5) { MU.toast('Swapped to a time trial'); startSpeed(M.tid, true); } else { MU.toast('Swapped to flashcards'); startFlash(M.tid, true); } },
     swapFlash: () => { if (!UI.mission) return; MU.toast('Swapped to a time trial'); startSpeed(UI.mission.tid, true); },
     cardNext: () => { const C = UI.cards, t = MU.findTopic(C.tid).t; if (C.i + 1 < t.cards.length) { C.i++; render(); } else if (C.mission) { UI.cards = null; missionNext(); } else { UI.cards = null; setView('topic'); } },
@@ -241,10 +266,11 @@
     flashGot: () => { const F = UI.flash; F.queue.shift(); F.got++; F.on = false; MU.SFX.right();
       if (!F.queue.length) { MU.addXP(F.total * 2, MU.findTopic(F.tid).sid); MU.save(); UI.flash = null; if (F.mission) return missionNext(); MU.toast('All flashcards done'); return setView('topic'); } render(); },
     flashAgain: () => { const F = UI.flash; F.queue.push(F.queue.shift()); F.on = false; render(); },
-    speakFlash: () => { const F = UI.flash, c = MU.findTopic(F.tid).t.flash[F.queue[0]]; MU.speak(F.on ? c.b : c.f); },
+    speakFlash: () => { const F = UI.flash, ft = MU.findTopic(F.tid), c = ft.t.flash[F.queue[0]]; if (ft.sid === 'french' && !F.on) return MU.speakFr(c.f); MU.speak(F.on ? c.b : c.f); },
     speed: (d) => startSpeed(d.id, false),
     spKey: (d) => { if (UI.speed) typeKey(UI.speed, d.k); },
-    spGo: () => { const P = UI.speed; if (P && P.input) speedAnswer(MU.checkNum(P.input, P.q.answer)); },
+    spGo: () => { const P = UI.speed; if (!P) return; const el = document.getElementById('txtin'); if (el) P.input = el.value; if (!P.input) return;
+      if (P.q.type === 'txt') { const c = MU.checkFr(P.input, P.q); return speedAnswer(c.ok ? (c.accent ? 'accent' : true) : false); } speedAnswer(MU.checkNum(P.input, P.q.answer)); },
     spPick: (d) => { const P = UI.speed; if (P) speedAnswer(P.q.options[+d.k] === P.q.answer); },
     bossIntro: (d) => setView('bossIntro', { region: d.r }), startBoss: (d) => startBoss(d.r),
     lockerTab: (d) => { UI.lockerTab = d.s; render(); },
@@ -285,12 +311,13 @@
 
   document.addEventListener('click', (e) => { const el = e.target.closest('[data-a]'); if (!el) return; if (el.closest('.pad') && !el.classList.contains('go') && Date.now() - padDown < 1000) { e.preventDefault(); return; } const fn = A[el.dataset.a]; if (fn) { e.preventDefault(); fn(el.dataset, el); } });
   document.addEventListener('keydown', (e) => {
+    if (e.target.id === 'txtin' && e.key === 'Enter') { e.preventDefault(); const fn = A[e.target.dataset.go]; if (fn) fn({}); return; }
     if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
     const Q = UI.view === 'quiz' && UI.quiz, P = UI.view === 'speed' && UI.speed, k = e.key;
     const num = (fnKey, fnGo) => { if (/^[0-9]$/.test(k)) fnKey({ k }); else if (k === '-') fnKey({ k: '-' }); else if (k === '.') fnKey({ k: '.' }); else if (k === 'Backspace') fnKey({ k: 'del' }); else if (k === 'ArrowLeft') fnKey({ k: 'left' }); else if (k === 'ArrowRight') fnKey({ k: 'right' }); else if (k === 'Enter') fnGo(); };
     if (Q) { const q = Q.qs[Q.i]; if (Q.revealed) { if (k === 'Enter' || k === ' ') { e.preventDefault(); A.nextQ(); } return; }
-      if (q.type === 'mc') { const n = '1234abcd'.indexOf(k.toLowerCase()); if (n >= 0 && q.options[n % 4] !== undefined) A.pick({ k: n % 4 }); return; } num(A.key, A.submit); }
-    else if (P) { if (P.q.type === 'mc') { const n = '1234'.indexOf(k); if (n >= 0) A.spPick({ k: n }); return; } num(A.spKey, A.spGo); }
+      if (q.type === 'mc') { const n = '1234abcd'.indexOf(k.toLowerCase()); if (n >= 0 && q.options[n % 4] !== undefined) A.pick({ k: n % 4 }); return; } if (q.type === 'txt' || q.type === 'self') return; num(A.key, A.submit); }
+    else if (P) { if (P.q.type === 'mc') { const n = '1234'.indexOf(k); if (n >= 0) A.spPick({ k: n }); return; } if (P.q.type === 'txt') return; num(A.spKey, A.spGo); }
     else if (UI.view === 'flash' && (k === ' ' || k === 'Enter')) { e.preventDefault(); A.flip(); }
   });
   window.addEventListener('online', render); window.addEventListener('offline', render);

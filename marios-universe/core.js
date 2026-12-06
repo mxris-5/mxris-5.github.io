@@ -130,6 +130,18 @@
       const u = new SpeechSynthesisUtterance(t); u.lang = 'en-GB'; u.rate = 0.95; speechSynthesis.speak(u); } catch (e) { }
   };
 
+  // French read-aloud (Lumière): uses a French voice on the device, works offline where the device has one.
+  MU.frVoice = () => { try { const vs = speechSynthesis.getVoices(); return vs.find(v => /^fr[-_]FR/i.test(v.lang)) || vs.find(v => /^fr/i.test(v.lang)) || null; } catch (e) { return null; } };
+  MU.speakFr = (text, slow) => {
+    try { if (!('speechSynthesis' in window)) { MU.toast('No audio on this device — tap "Show the words" instead'); return false; }
+      speechSynthesis.cancel(); const u = new SpeechSynthesisUtterance(String(text)); u.lang = 'fr-FR'; const v = MU.frVoice();
+      if (v) u.voice = v; else if (speechSynthesis.getVoices().length) MU.toast('No French voice found — add one in Settings › Accessibility › Spoken Content');
+      u.rate = slow ? 0.6 : 0.88; speechSynthesis.speak(u); return true; } catch (e) { return false; }
+  };
+  try { if ('speechSynthesis' in window) { speechSynthesis.getVoices(); speechSynthesis.addEventListener && speechSynthesis.addEventListener('voiceschanged', () => { }); } } catch (e) { }
+  // Typed French answers: accents are taught, not punished (window.FRQ.check does the comparing).
+  MU.checkFr = (input, q) => (window.FRQ ? window.FRQ.check(input, q.accept || [q.answer]) : { ok: String(input).trim().toLowerCase() === String(q.answer).toLowerCase() });
+
   /* ---------- toasts + celebration ---------- */
   MU.toast = (msg) => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = msg; document.getElementById('toasts').appendChild(d); setTimeout(() => d.remove(), 2700); };
   MU.celebrate = () => {
