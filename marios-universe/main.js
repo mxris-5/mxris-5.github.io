@@ -321,7 +321,7 @@
     exportCode: async () => { const code = btoa(unescape(encodeURIComponent(JSON.stringify(S()))));
       try { await navigator.clipboard.writeText(code); MU.toast('Code copied'); } catch (e) { const ta = document.getElementById('imp'); ta.value = code; ta.select(); MU.toast('Copy the code from the box'); } },
     importCode: () => { const raw = (document.getElementById('imp').value || '').trim(); if (!raw) return MU.toast('Paste a code first');
-      try { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (!o || o.v !== 1) throw 0; localStorage.setItem('mu-save-v1', JSON.stringify(o)); MU.S = MU.load(); MU.save(); MU.toast('Progress loaded'); go('home'); }
+      try { const o = JSON.parse(decodeURIComponent(escape(atob(raw)))); if (!o || o.v !== 1) throw 0; localStorage.setItem(MU.SAVE_KEY, JSON.stringify(o)); MU.S = MU.load(); MU.save(); MU.toast('Progress loaded'); go('home'); }
       catch (e) { MU.toast("That code didn't work"); } },
     parentUnlock: async () => { const v = document.getElementById('ppw').value || ''; if (await sha256(v) === PARENT_HASH) { UI.parent = true; MU.toast('Parent controls unlocked'); render(); } else { MU.toast('Wrong password'); MU.SFX.wrong(); } },
     parentLock: () => { UI.parent = false; render(); },

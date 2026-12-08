@@ -95,8 +95,9 @@
   MU.rankOf = (x) => { let r = MU.RANKS[0]; for (const k of MU.RANKS) if (x >= k[1]) r = k; return r; };
 
   /* ---------- save data ---------- */
-  const KEY = 'mu-save-v1';
-  MU.fresh = () => ({ v: 1, name: 'Mario', coins: 50, xp: 0, sxp: {}, streak: 0, bestStreak: 0, last: null, shields: 0,
+  // Each person's copy saves separately: Mario uses the main link (key unchanged); /maris/ and /mum/ set MU_PROFILE.
+  const PROFILE = window.MU_PROFILE || null, KEY = PROFILE ? 'mu-save-v1-' + PROFILE.id : 'mu-save-v1'; MU.SAVE_KEY = KEY; MU.PROFILE = PROFILE;
+  MU.fresh = () => ({ v: 1, name: (PROFILE && PROFILE.name) || 'Mario', testUnlock: !!(PROFILE && PROFILE.open), coins: 50, xp: 0, sxp: {}, streak: 0, bestStreak: 0, last: null, shields: 0,
     owned: DEFAULT_OWNED.slice(), eq: Object.assign({}, DEFAULT_EQ), missions: {}, bosses: {}, deck: {}, ghosts: {}, claimed: 0,
     settings: { sound: true }, stats: { answered: 0, correct: 0, missions: 0 }, timer: null, started: MU.today() });
   MU.load = () => {
