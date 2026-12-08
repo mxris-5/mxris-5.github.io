@@ -1,5 +1,5 @@
 /* Mario's Universe — Religious Studies world "Sanctum" (Pearson Edexcel GCSE Religious Studies A, 1RA0).
-   Options: Paper 1 Christianity (1B) — with the Catholic Christianity option (1A) at the end in case the school sits 1A —
+   Options (Archbishop Tenison's): Paper 1 Christianity (1B),
    Paper 2 Islam (2C) and Paper 4 St Mark's Gospel (4A). Built from the Pearson specification (Issue 2) and the
    2023–2025 examiners' reports. Every question, model answer and task is written for this app; real papers are only linked.
    Quotations come from rs_sources.js (KJV and Pickthall, both public domain). */
@@ -72,12 +72,9 @@
     { name: 'Paper 4 · Mark\'s Gospel (4A) · June 2022', note: 'Question paper 1RA0/4A', url: PX + '1ra0-4a-que-20220609.pdf', embed: true },
     { name: 'Paper 4 · Mark\'s Gospel (4A) · mark scheme', note: 'June 2022 mark scheme', url: PX + '1ra0-4a-rms-20220825.pdf', embed: true },
     { name: 'Paper 4 · Mark\'s Gospel (4A) · examiners\' report 2025', note: 'Only details from Mark score — see why', url: PR + '1ra0-4a-pef-20250821.pdf', embed: true },
-    { name: 'Paper 1 · Catholic Christianity (1A) · June 2022', note: 'Question paper 1RA0/1A (only if your school sits 1A)', url: PX + '1ra0-1a-que-20220517.pdf', embed: true },
-    { name: 'Paper 1 · Catholic Christianity (1A) · mark scheme', note: 'June 2022 mark scheme', url: PX + '1ra0-1a-rms-20220825.pdf', embed: true },
-    { name: 'Paper 1 · Catholic Christianity (1A) · examiners\' report 2025', note: 'What examiners rewarded', url: PR + '1ra0-1a-pef-20250821.pdf', embed: true },
     { name: 'Pearson Religious Studies A home page', note: 'Specification, sample papers and every past paper (opens separately)', url: 'https://qualifications.pearson.com/en/qualifications/edexcel-gcses/religious-studies-a-2016.html', embed: false }
   ];
-  const BY = { '1B': [0, 1, 2, 11], '2C': [3, 4, 11], '4A': [5, 6, 7, 11], '1A': [8, 9, 10, 11], G: [0, 3, 5, 11] };
+  const BY = { '1B': [0, 1, 2, 8], '2C': [3, 4, 8], '4A': [5, 6, 7, 8], G: [0, 3, 5, 8] };
 
   const register = (rid, topics) => { const W = window.MU_CONTENT.rs, reg = W.regions.find(r => r.id === rid);
     topics.forEach(t => { t.sources = (BY[t.paper] || BY.G).map(i => PAPERS[i]); delete t.paper; }); reg.topics = reg.built ? reg.topics.concat(topics) : topics; reg.built = true; };
@@ -156,15 +153,7 @@
     task('d-4a-women', 'Paper 4 · Mark\'s Gospel (4A)', 'Women in Mark', '"Women in Mark\'s Gospel are better examples of discipleship than the Twelve."', DB('Christian'), false,
       ['The woman at Bethany anoints Jesus while the disciples complain; Jesus says she will be remembered (Mark 14:9).', 'The women stay at the cross when the men have fled (Mark 15:40–41).', 'The women are first at the tomb (Mark 16:1).'],
       ['The women also run away from the tomb "for they were afraid" (Mark 16:8).', 'The Twelve gave up everything and were sent out to preach and heal.', 'Mark shows that all disciples, men and women, are imperfect and need Jesus.'],
-      'The women are generally the better example in Mark, especially in the Passion, though Mark shows no disciple is perfect.'),
-    task('d-1a-mass', 'Paper 1 · Catholic Christianity (1A)', 'The Mass', '"The Mass is the most important part of Catholic life."', DB('Catholic', 'different Christian points of view'), true,
-      ['The Church calls the Eucharist the "source and summit" of Christian life (Lumen Gentium 11).', 'Catholics believe Christ is truly present (transubstantiation), so they receive Jesus himself.', 'Attending Mass on Sundays is an obligation.'],
-      ['Faith must be lived out in love for neighbour (Matthew 25:40) — Catholic Social Teaching.', 'Private prayer and the Rosary build a personal relationship with God every day.', 'Many Protestants see Holy Communion as a memorial only and put the Bible and preaching at the centre.'],
-      'For Catholics the Mass is the most important single act, because all the Church\'s life flows from it and back to it, but it must lead to living out the faith.'),
-    task('d-1a-mag', 'Paper 1 · Catholic Christianity (1A)', 'Authority', '"Catholics should always follow the Magisterium rather than their own conscience."', DB('Catholic'), false,
-      ['The Magisterium is the Pope and bishops, guided by the Holy Spirit to teach truthfully (Catechism 100).', 'Individual conscience can be mistaken or poorly formed.', 'It keeps Catholics united in one faith.'],
-      ['The Church teaches a person must follow a well-formed conscience (Catechism 1776–1802).', 'Conscience is formed BY the Church\'s teaching, so the two should agree.', 'Some Catholics disagree with particular teachings (e.g. on contraception) after careful thought.'],
-      'Catholics should form their conscience using the Magisterium; in practice the two work together rather than against each other.')
+      'The women are generally the better example in Mark, especially in the Passion, though Mark shows no disciple is perfect.')
   ];
   // Self-marking checklist for a 12-mark (d) answer, in plain words. 12 marks + 3 SPaG.
   window.RS_CHECK = {
@@ -182,18 +171,16 @@
     id: 'rs', name: 'Religious Studies', board: 'Edexcel RS A · 1RA0', spec: SPEC, strictSpec: true,
     regions: [
       R('rs1', 'Exam Skills · (a) (b) (c) (d)', '1–9', [soon('The (a) question', ['Skill (a)'], '1–4')]),
-      R('rs2', 'Christianity · Beliefs & Teachings', '1–9', [soon('The Trinity', ['1B 1.1'], '1–4')]),
-      R('rs3', 'Christianity · Practices', '1–9', [soon('Worship', ['1B 2.1'], '1–4')]),
-      R('rs4', 'Christianity · Sources of Wisdom', '2–9', [soon('The Bible', ['1B 3.1'], '2–5')]),
-      R('rs5', 'Christianity · Forms of Expression', '2–9', [soon('Paintings', ['1B 4.1'], '2–5')]),
       R('rs6', 'Islam · Beliefs & Teachings', '1–9', [soon('Six Beliefs', ['2C 1.1'], '1–4')]),
       R('rs7', 'Islam · Practices', '1–9', [soon('Shahadah', ['2C 2.2'], '1–4')]),
+      R('rs2', 'Christianity · Beliefs & Teachings', '1–9', [soon('The Trinity', ['1B 1.1'], '1–4')]),
+      R('rs3', 'Christianity · Practices', '1–9', [soon('Worship', ['1B 2.1'], '1–4')]),
       R('rs8', 'Mark\'s Gospel · Who Is Jesus?', '1–9', [soon('Messiah', ['4A 1.1'], '1–4')]),
       R('rs9', 'Mark\'s Gospel · Discipleship', '1–9', [soon('The call', ['4A 2.1'], '1–4')]),
+      R('rs4', 'Christianity · Sources of Wisdom', '2–9', [soon('The Bible', ['1B 3.1'], '2–5')]),
+      R('rs5', 'Christianity · Forms of Expression', '2–9', [soon('Paintings', ['1B 4.1'], '2–5')]),
       R('rs10', 'The Memory Vault · Quotes, Terms & SPaG', '1–9', [soon('Quote vault', ['SPaG'], '1–6')]),
-      R('rs11', 'The Evaluation Workshop · 12-Markers', '4–9', [soon('Evaluation', ['Skill (d)'], '4–9')]),
-      R('rs12', 'Catholic Option (1A) · Beliefs & Practices', '1–9', [soon('Catholic beliefs', ['1A 1.1'], '1–5')]),
-      R('rs13', 'Catholic Option (1A) · Sources & Expression', '2–9', [soon('Catholic sources', ['1A 3.1'], '2–6')])
+      R('rs11', 'The Evaluation Workshop · 12-Markers', '4–9', [soon('Evaluation', ['Skill (d)'], '4–9')])
     ]
   };
 })();

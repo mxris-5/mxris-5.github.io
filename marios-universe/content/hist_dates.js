@@ -17,7 +17,7 @@
     E('1721', '1721', 'Lady Mary Wortley Montagu promotes smallpox inoculation in Britain', 'Med 3.3'),
     E('1796-05', 'May 1796', 'Edward Jenner vaccinates James Phipps with cowpox', 'Med 3.3'),
     E('1798', '1798', 'Jenner publishes his findings on vaccination', 'Med 3.3'),
-    E('1840', '1840', 'Vaccination Act: free smallpox vaccination for infants', 'Med 3.3'),
+    E('1840', '1840', 'Vaccination Act: free smallpox vaccination for the poor; inoculation is banned', 'Med 3.3'),
     E('1847-11', 'November 1847', 'James Simpson discovers the anaesthetic effect of chloroform', 'Med 3.2'),
     E('1848-01', 'January 1848', 'Hannah Greener, aged 15, dies after being given chloroform', 'Med 3.2'),
     E('1848', '1848', 'The first Public Health Act — councils may (but need not) improve conditions', 'Med 3.2'),

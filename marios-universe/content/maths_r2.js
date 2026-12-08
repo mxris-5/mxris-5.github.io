@@ -80,7 +80,7 @@
         const o = {}; o[2] = ri(1, 4); o[3] = ri(1, 2); if (Math.random() < .6) o[pick([5, 7])] = 1; let n = 1; for (const p in o) n *= Math.pow(+p, o[p]);
         const right = pfStr(o); const w1 = Object.assign({}, o); w1[2] += 1; const w2 = Object.assign({}, o); w2[3] = o[3] === 1 ? 2 : 1;
         const ks = Object.keys(o).map(Number); const a = Math.pow(2, o[2]), b = n / a;
-        return mc(`Write ${n} as a product of its prime factors.`, right, [pfStr(w1), pfStr(w2), `${a} × ${b}`, `2 × ${n / 2}`],
+        return mc(`Write ${n} as a product of its prime factors.`, right, [pfStr(w1), pfStr(w2), `${a} × ${b}`, `2 × ${n / 2}`, pfStr(Object.assign({}, o, { 3: o[3] + 1 })), pfStr(Object.assign({}, o, { 2: o[2] + 2 }))],
           [`Build a factor tree: keep splitting until every branch is prime.`, `Primes found: ${ks.map(p => Array(o[p]).fill(p).join(' × ')).join(' × ')}`, `Index form: ${right}`, `Answers like ${a} × ${b} lose the mark — ${a} isn't prime.`], { marks: 2 });
       } }
     ]
@@ -176,7 +176,7 @@
       { id: 'pow-zero', level: 3, make() { const b = ri(2, 99);
         return mc(`What is the value of ${b}⁰?`, '1', ['0', String(b), 'It has no value'], [`Any number (except 0) to the power 0 equals 1.`, `e.g. ${b}² ÷ ${b}² = ${b}⁰, and anything divided by itself is 1.`]); } },
       { id: 'pow-estimate', level: 3, make() { let n; do { n = ri(5, 140); } while (Number.isInteger(Math.sqrt(n))); const lo = Math.floor(Math.sqrt(n));
-        return mc(`√${n} lies between which two whole numbers?`, `${lo} and ${lo + 1}`, [`${lo - 1} and ${lo}`, `${lo + 1} and ${lo + 2}`, `${Math.floor(n / 2)} and ${Math.floor(n / 2) + 1}`],
+        return mc(`√${n} lies between which two whole numbers?`, `${lo} and ${lo + 1}`, [`${lo - 1} and ${lo}`, `${lo + 1} and ${lo + 2}`, `${Math.floor(n / 2)} and ${Math.floor(n / 2) + 1}`, `${lo * lo} and ${(lo + 1) * (lo + 1)}`, `${lo} and ${lo + 2}`],
           [`Find the square numbers either side of ${n}.`, `${lo}² = ${lo * lo} and ${lo + 1}² = ${(lo + 1) * (lo + 1)}`, `So √${n} is between ${lo} and ${lo + 1}.`], { marks: 1 }); } }
     ]
   };
@@ -250,7 +250,7 @@
     gens: [
       { id: 'frac-simplify', level: 1, make() { let n, d; do { n = ri(1, 9); d = ri(n + 1, 12); } while (gcd(n, d) !== 1); const k = ri(2, 6), N = n * k, D = d * k;
         const half = gcd(N, D) > 2 && k % 2 === 0 ? fstr(N / 2, D / 2) : `${N}/${D}`;
-        return mc(`Write ${N}/${D} in its simplest form.`, `${n}/${d}`, [half !== `${N}/${D}` ? `${N / 2}/${D / 2}` : `${N + 1}/${D}`, `${d}/${n}`, `${n}/${d + 1}`, `${N}/${D}`].filter(x => x !== `${n}/${d}`),
+        return mc(`Write ${N}/${D} in its simplest form.`, `${n}/${d}`, [half !== `${N}/${D}` ? `${N / 2}/${D / 2}` : `${N + 1}/${D}`, `${d}/${n}`, `${n}/${d + 1}`, `${N}/${D}`, `${n + 1}/${d}`, `${n}/${d + 2}`].filter(x => x !== `${n}/${d}`),
           [`Find the biggest number that divides ${N} and ${D}: ${k}.`, `${N} ÷ ${k} = ${n}, ${D} ÷ ${k} = ${d}`, `${n}/${d}`]); } },
       { id: 'frac-of', level: 1, make() { const d = pick([3, 4, 5, 6, 8, 10]), n = ri(1, d - 1), amt = d * ri(3, 15);
         return num(`Work out ${n}/${d} of ${amt}`, amt / d * n, [`Divide by the bottom: ${amt} ÷ ${d} = ${amt / d}`, `Times by the top: ${amt / d} × ${n} = ${amt / d * n}`]); } },
