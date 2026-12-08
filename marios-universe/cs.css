@@ -9,6 +9,7 @@ pre.code { margin: 0; padding: 14px 16px; background: #05060c; border: 1px solid
 .extract .xt { font-family: var(--display); font-size: 11px; letter-spacing: .22em; text-transform: uppercase; color: var(--gold); margin: 0 0 8px 6px; }
 .extract .xl { display: flex; gap: 10px; margin-bottom: 4px; }
 .extract .xl i { font-style: normal; flex: none; width: 20px; text-align: right; color: var(--dim); font-family: var(--body); font-size: 11.5px; padding-top: 4px; font-variant-numeric: tabular-nums; }
+.model .mtext { white-space: pre-line; }
 .model .mtext, .mtext { font-family: var(--serif); font-size: 16.5px; line-height: 1.6; margin: 10px 0; user-select: text; -webkit-user-select: text; }
 .model { border-left: 3px solid var(--teal); }
 .wprompt { font-family: var(--serif); font-size: 18px; line-height: 1.5; margin: 10px 0 6px; }
@@ -36,4 +37,4 @@ details.panel summary { cursor: pointer; font-weight: 700; } details.panel[open]
 .pts { margin: 4px 0 6px 18px; padding: 0; } .pts li { margin: 3px 0; }
 .wtext.selfin { min-height: 120px; }
 [lang="fr"].mtext { font-family: var(--serif); }
-.qtext.fr { white-space: pre-line; }
+.qtext.fr, .qtext.lit { white-space: pre-line; }

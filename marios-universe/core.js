@@ -224,7 +224,9 @@
     for (const r of w.regions) for (const t of r.topics) { total++;
       if (!t.soon && MU.topicDone(t.id)) { done++; top = t.grade; (t.spec || []).forEach(c => got.add(c)); } }
     const specTotal = specAll.length || total;
-    return { total, done, top, spec: got.size, specTotal, pct: Math.round(100 * got.size / specTotal) };
+    // Worlds marked strictSpec count only the points in their spec list (e.g. RS: the optional Catholic 1A regions are extra)
+    const n = w.strictSpec ? Array.from(got).filter(c => specAll.includes(c)).length : got.size;
+    return { total, done, top, spec: n, specTotal, pct: Math.round(100 * n / specTotal) };
   };
   MU.regionStats = (r) => { const n = r.topics.length, d = r.topics.filter(t => !t.soon && MU.topicDone(t.id)).length; return { n, d }; };
 })();

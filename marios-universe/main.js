@@ -100,8 +100,9 @@
     if (UI.brk && UI.brk.end) { const l = left(UI.brk.end); set('brkT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.brk.over) { UI.brk.over = true; endGame(true); render(); MU.toast('Break over — back to it'); } }
     if (UI.game) { const l = left(UI.game.end); set('gT', l); if (l <= 0) endGame(); }
     if (UI.view === 'write' && UI.write && UI.write.end) { const W = UI.write, l = left(W.end); set('wT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
-      if (W.stage === 'write' && l <= (W.sid === 'french' ? 120 : 300) && !W.warned) { W.warned = true; MU.toast(W.sid === 'french' ? '2 minutes left — check verb endings, accents and genders' : '5 minutes left — stop and check your punctuation'); }
+      if (W.stage === 'write' && l <= (W.sid === 'french' ? 120 : W.sid === 'rs' ? 180 : 300) && !W.warned) { W.warned = true; MU.toast(W.sid === 'french' ? '2 minutes left — check verb endings, accents and genders' : W.sid === 'rs' ? '3 minutes left — write your justified conclusion now' : W.sid === 'englit' ? '5 minutes left — write your final point that answers the question' : '5 minutes left — stop and check your punctuation'); }
       if (l <= 0 && !W.over) { W.over = true; MU.SFX.win(); MU.toast(W.stage === 'plan' ? 'Planning time is up — start writing' : 'Time! Finish your sentence, then mark it'); } }
+    if (UI.view === 'rsmock' && UI.rsmock && UI.rsmock.end) { const l = left(UI.rsmock.end); set('wT', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`); if (l <= 0 && !UI.rsmock.over) { UI.rsmock.over = true; MU.SFX.win(); MU.toast('Time! Finish this part, then mark it'); } }
     if (S().timer) { const l = left(S().timer.end); set('tmr', `${Math.floor(l / 60)}:${MU.pad2(l % 60)}`);
       if (l <= 0) { S().timer = null; MU.save(); MU.SFX.win(); MU.toast('Focus session complete — take a break'); MU.addXP(30, 'maths'); openBreak(); } }
   }
@@ -125,22 +126,24 @@
   /* ---------- writing studio: drafts save as you type ---------- */
   let draftT = null;
   const saveDraft = () => { const W = UI.write; if (!W || !W.id) return; S().wdraft = { id: W.id, sid: W.sid, stage: W.stage, plan: W.plan, text: W.text, end: W.end, start: W.start, tick: W.tick }; MU.save(); };
-  const frTask = (W) => W && W.sid === 'french' ? (window.FR_TASKS || []).find(t => t.id === W.id) : null;
+  // Timed tasks with their own timings and checklists: French Paper 4, Religious Studies 12-markers, English Literature essays
+  const frTask = (W) => !W ? null : W.sid === 'french' ? (window.FR_TASKS || []).find(t => t.id === W.id) : W.sid === 'rs' ? (window.RS_TASKS || []).find(t => t.id === W.id) : W.sid === 'englit' ? (window.LIT_TASKS || []).find(t => t.id === W.id) : null;
   document.addEventListener('input', (e) => { if (e.target.id === 'txtin' || e.target.id === 'selfin') { const o = UI.view === 'quiz' ? UI.quiz : UI.view === 'speed' ? UI.speed : null; if (o) o.input = e.target.value; return; }
+    if (e.target.id === 'rmtext' && UI.rsmock) { UI.rsmock.text = e.target.value; return; }
     const W = UI.write; if (!W || UI.view !== 'write') return;
     if (e.target.id === 'wtext') { W.text = e.target.value; const c = document.getElementById('wWC'); if (c) c.textContent = MU.wordCount(W.text); }
     else if (e.target.classList.contains('wplan')) W.plan[+e.target.dataset.k] = e.target.value; else return;
     clearTimeout(draftT); draftT = setTimeout(saveDraft, 600); });
 
   /* ---------- render ---------- */
-  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web', 'learn', 'write'];
+  const FOCUS = ['quiz', 'video', 'cards', 'flash', 'speed', 'summary', 'break', 'bossIntro', 'web', 'learn', 'write', 'rsmock'];
   const render = MU.render = () => {
     const v = UI.view; let html;
     if (v === 'quiz') html = MU.quizScreen(); else if (v === 'summary') html = MU.summaryScreen(); else if (v === 'video') html = MU.videoScreen();
     else if (v === 'cards') html = MU.cardsScreen(); else if (v === 'flash') html = MU.flashScreen(); else if (v === 'speed') html = MU.speedScreen();
     else if (v === 'break') html = MU.breakScreen(); else if (v === 'world') html = MU.worldScreen(UI.world); else if (v === 'topic') html = MU.topicScreen(UI.topic);
     else if (v === 'bossIntro') html = MU.bossIntroScreen(UI.region);
-    else if (v === 'learn') html = MU.learnScreen(); else if (v === 'write') html = MU.writeScreen(); else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
+    else if (v === 'learn') html = MU.learnScreen(); else if (v === 'write') html = MU.writeScreen(); else if (v === 'rsmock') html = MU.rsMockScreen(); else if (v === 'web') html = MU.webScreen(); else if (v === 'papers') html = MU.papersScreen();
     else html = ({ map: MU.mapScreen, review: MU.reviewScreen, locker: MU.lockerScreen, season: MU.seasonScreen, more: MU.moreScreen }[UI.tab] || MU.homeScreen)();
     const focus = FOCUS.includes(v);
     $app.className = focus ? 'focus' : '';
@@ -214,7 +217,7 @@
     startMission: (d) => startMission(d.id), missionNext,
     writeHub: (d) => { const sid = (d && d.s) || (UI.write && UI.write.sid) || 'englang'; UI.write = { stage: 'hub', p: d && d.p ? +d.p : 0, sid }; restartTick(); setView('write'); },
     writeExit: () => { const sid = (UI.write && UI.write.sid) || 'englang'; UI.write = null; restartTick(); setView('world', { world: sid }); },
-    writePick: (d) => { const sid = d.s || 'englang', T = sid === 'french' ? (window.FR_TASKS || []).find(t => t.id === d.id) : null;
+    writePick: (d) => { const sid = d.s || 'englang', T = frTask({ sid, id: d.id });
       UI.write = { stage: 'plan', id: d.id, sid, plan: [], text: '', tick: {}, end: Date.now() + (T ? T.planMins : 5) * 60000, start: Date.now() }; saveDraft(); restartTick(1000); setView('write'); },
     writeResume: () => { const d = S().wdraft; if (!d) return; UI.write = Object.assign({ plan: [], text: '', tick: {} }, d, { stage: d.stage === 'plan' ? 'plan' : 'write' });
       const FT = frTask(UI.write); if (!UI.write.end || UI.write.end < Date.now()) UI.write.end = Date.now() + (UI.write.stage === 'plan' ? (FT ? FT.planMins : 5) : (FT ? FT.mins : 40)) * 60000; restartTick(1000); setView('write'); },
@@ -222,12 +225,18 @@
     writeMark: () => { const W = UI.write, FT = frTask(W); if (MU.wordCount(W.text) < (FT ? FT.minWords : 30)) return MU.toast(FT ? `Write at least ${FT.minWords} words first` : 'Write a bit more first — at least a paragraph'); W.stage = 'mark'; W.end = null; saveDraft(); restartTick(); setView('write'); },
     writeTick: (d) => { const W = UI.write; W.tick[d.k] = !W.tick[d.k]; MU.SFX.tap(); const y = window.scrollY; render(); window.scrollTo(0, y); },
     writeSave: () => { const W = UI.write, FT = frTask(W);
+      if (FT && W.sid === 'rs') { const C = window.RS_CHECK, sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), got = sum('d'), sp = FT.spag ? sum('spag') : 0, words = MU.wordCount(W.text), s = S();
+        s.writes = (s.writes || []).concat([{ d: MU.today(), sid: 'rs', id: W.id, title: FT.title, got, spag: sp, spagOf: FT.spag ? 3 : 0, of: 12, words }]).slice(-40);
+        s.wdraft = null; const coins = 20 + got * 3, xp = 50; MU.addCoins(coins); MU.addXP(xp, 'rs'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+        return summary({ ic: 'pen', kicker: '12-marker saved', title: `${got} / 12${FT.spag ? ` + ${sp} SPaG` : ''}`, sub: `${FT.title} · ${words} words`, big: got >= 10,
+          stats: [[`${got}/12`, got >= 10 ? 'Level 4' : got >= 7 ? 'Level 3' : got >= 4 ? 'Level 2' : 'Level 1'], [words, 'Words'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — usually "judged the arguments" or "focus word". That is your target next time.',
+          next: 'writeHub', nextData: 'data-s="rs"', nextLabel: 'Back to the 12-mark studio', alt: ['world', 'Back to Sanctum', 'data-s="rs"'] }); }
       if (FT) { const got = FT.check.reduce((a, c, i) => a + (W.tick['c' + i] ? c[1] : 0), 0), words = MU.wordCount(W.text), s = S();
-        s.writes = (s.writes || []).concat([{ d: MU.today(), sid: 'french', id: W.id, title: FT.title, got, of: FT.marks, words }]).slice(-40);
-        s.wdraft = null; const coins = 20 + got * 2, xp = 50; MU.addCoins(coins); MU.addXP(xp, 'french'); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
+        s.writes = (s.writes || []).concat([{ d: MU.today(), sid: W.sid, id: W.id, title: FT.title, got, of: FT.marks, words }]).slice(-40);
+        const wsid = W.sid; s.wdraft = null; const coins = 20 + got * 2, xp = 50; MU.addCoins(coins); MU.addXP(xp, wsid); MU.touchStreak(); MU.save(); UI.write = null; restartTick();
         return summary({ ic: 'pen', kicker: 'Writing saved', title: `${got} / ${FT.marks}`, sub: `${FT.title} · ${words} words`, big: got >= FT.marks * 0.7,
-          stats: [[`${got}/${FT.marks}`, 'Marks'], [words, 'Words'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — that is your target next time. Copy one sentence from the model into your phrase bank.',
-          next: 'writeHub', nextData: 'data-s="french"', nextLabel: 'Back to the Writing studio', alt: ['world', 'Back to Lumière', 'data-s="french"'] }); }
+          stats: [[`${got}/${FT.marks}`, 'Marks'], [words, 'Words'], [`+${coins}`, 'Credits']], note: wsid === 'englit' ? 'Look at the ticks you could NOT give yourself — that is your target next time. Then read the model and copy its best sentence into your notes.' : 'Look at the ticks you could NOT give yourself — that is your target next time. Copy one sentence from the model into your phrase bank.',
+          next: 'writeHub', nextData: `data-s="${wsid}"`, nextLabel: wsid === 'englit' ? 'Back to the Essay studio' : 'Back to the Writing studio', alt: ['world', `Back to ${MU.subj(wsid).planet}`, `data-s="${wsid}"`] }); }
       const C = window.ENG_CHECK, T = (window.ENG_TASKS || []).find(t => t.id === W.id) || {};
       const sum = (k) => C[k].reduce((a, c, i) => a + (W.tick[k + i] ? c[1] : 0), 0), ao5 = sum('ao5'), ao6 = sum('ao6'), words = MU.wordCount(W.text);
       const s = S(); s.writes = (s.writes || []).concat([{ d: MU.today(), id: W.id, title: T.title, ao5, ao6, words, mins: Math.round((Date.now() - (W.start || Date.now())) / 60000) }]).slice(-40);
@@ -235,6 +244,20 @@
       summary({ ic: 'pen', kicker: 'Writing saved', title: `${ao5 + ao6} / 40`, sub: `${T.title || 'Question 5'} · ${words} words`, big: ao5 + ao6 >= 30,
         stats: [[`${ao5}/24`, 'AO5'], [`${ao6}/16`, 'AO6'], [`+${coins}`, 'Credits']], note: 'Look at the ticks you could NOT give yourself — that is your target for the next piece.',
         next: 'writeHub', nextLabel: 'Back to the Writing studio', alt: ['world', 'Back to Wordspire', 'data-s="englang"'] }); },
+    /* Religious Studies mini mock papers: write each part, then tick the checklist */
+    rsMockHub: () => { UI.rsmock = { stage: 'hub' }; restartTick(); setView('rsmock'); },
+    rsMockExit: () => { UI.rsmock = null; restartTick(); setView('world', { world: 'rs' }); },
+    rsMockStart: (d) => { const M = (window.RS_MOCKS || []).find(m => m.id === d.id); if (!M) return; UI.rsmock = { stage: 'go', id: M.id, i: 0, text: '', tick: {}, got: [], marking: false, end: Date.now() + M.mins * 60000 }; restartTick(1000); setView('rsmock'); },
+    rsMockMark: () => { const R = UI.rsmock, el = document.getElementById('rmtext'); if (el) R.text = el.value; if (MU.wordCount(R.text) < 3) return MU.toast('Write your answer first'); R.marking = true; R.tick = {}; MU.SFX.tap(); setView('rsmock'); },
+    rsMockTick: (d) => { const R = UI.rsmock; R.tick[d.k] = !R.tick[d.k]; MU.SFX.tap(); const y = window.scrollY; render(); window.scrollTo(0, y); },
+    rsMockNext: () => { const R = UI.rsmock, M = (window.RS_MOCKS || []).find(m => m.id === R.id), p = M.parts[R.i], C = window.RS_CHECK;
+      const list = p.k === 'd' ? C.d.concat(p.spag ? C.spag : []) : p.check; R.got.push(list.reduce((a, c, i) => a + (R.tick['t' + i] ? c[1] : 0), 0));
+      if (R.i + 1 < M.parts.length) { R.i++; R.text = ''; R.tick = {}; R.marking = false; return setView('rsmock'); }
+      const of = M.parts.reduce((a, q) => a + q.m + (q.spag ? 3 : 0), 0), marks = R.got.reduce((a, b) => a + b, 0), s = S(), pct = Math.round(100 * marks / of);
+      s.mocksBy = s.mocksBy || {}; s.mocksBy.rsfull = (s.mocksBy.rsfull || []).concat([{ d: MU.today(), id: M.id, title: M.title, marks, of }]).slice(-30);
+      const coins = 15 + marks * 2; MU.addCoins(coins); MU.addXP(60, 'rs'); MU.touchStreak(); MU.save(); UI.rsmock = null; restartTick();
+      summary({ ic: 'pen', kicker: 'Mini mock saved', title: `${marks} / ${of} marks`, sub: `${M.title} · ${pct}%`, big: pct >= 70, stats: [[`${pct}%`, 'Score'], [R.got.join(' · '), '(a) (b) (c) (d)'], [`+${coins}`, 'Credits']],
+        note: 'Most marks are in (d). If (d) was your lowest, practise in the 12-mark studio next.', next: 'rsMockHub', nextLabel: 'Back to mini mocks', alt: ['world', 'Back to Sanctum', 'data-s="rs"'] }); },
     vid: (d) => { UI.vidIdx = +d.k; render(); },
     quitMission: () => { if (UI.speed) stopSpeed(); UI.mission = UI.quiz = UI.flash = UI.cards = null; MU.save(); go('home'); },
     quitSpeed: () => { stopSpeed(); setView('topic'); },
